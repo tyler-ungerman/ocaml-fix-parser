@@ -36,9 +36,9 @@ type body =
       cl_ord_id : string;
       symbol : string;
       side : side;
-      order_qty : float;
+      order_qty : Decimal.t;
       order_type : order_type;
-      price : float option;  (** present exactly when order_type = Limit *)
+      price : Decimal.t option;  (** present exactly when order_type = Limit *)
     }
   | Order_cancel_request of {
       cl_ord_id : string;
@@ -53,9 +53,9 @@ type body =
       order_status : order_status;
       symbol : string;
       side : side;
-      leaves_qty : float;
-      cum_qty : float;
-      avg_px : float;
+      leaves_qty : Decimal.t;
+      cum_qty : Decimal.t;
+      avg_px : Decimal.t;
     }
   | Other of { msg_type : string; fields : Field.t list }
 
@@ -92,16 +92,8 @@ let parse_exec_type = function
 let parse_int text =
   if text <> "" && String.for_all Field.is_digit text then int_of_string_opt text else None
 
-(* FIX decimals look like "100", "-0.5" or "101.25". We deliberately reject the
-   extra forms OCaml's float_of_string accepts ("1e3", "nan", "0x1p3", "1_000"). *)
-let parse_decimal text =
-  let unsigned = if String.length text > 0 && text.[0] = '-' then String.sub text 1 (String.length text - 1) else text in
-  let is_decimal_character c = Field.is_digit c || c = '.' in
-  let dot_count = String.fold_left (fun count c -> if c = '.' then count + 1 else count) 0 unsigned in
-  let is_well_formed =
-    unsigned <> "" && unsigned <> "." && String.for_all is_decimal_character unsigned && dot_count <= 1
-  in
-  if is_well_formed then float_of_string_opt text else None
+(* Prices and quantities are exact decimals, never floats. *)
+let parse_decimal = Decimal.of_string
 
 (* ---------- Looking up fields ---------- *)
 

@@ -47,7 +47,6 @@ OCaml should be able to follow the code.
 - Session layer (logon handshake, sequence recovery, resend requests).
 - Repeating groups (parsed as flat fields, not grouped).
 - FIX 5.0 / FIXT transport, FAST, SBE, FIXML.
-- Exact decimal arithmetic: quantities and prices are parsed as `float`.
 
 ## Design
 
@@ -63,6 +62,7 @@ error. Stages are separate modules so each can be used and tested alone.
 | Module     | Responsibility                                               |
 |------------|--------------------------------------------------------------|
 | `Tag`      | Tag numbers as named constants, tag → name lookup            |
+| `Decimal`  | Exact fixed-point prices and quantities (no floats)          |
 | `Field`    | Split a message into `{ tag; value }` pairs                  |
 | `Checksum` | Compute and format the FIX checksum                          |
 | `Message`  | Validate structure, BodyLength and CheckSum; field lookup    |

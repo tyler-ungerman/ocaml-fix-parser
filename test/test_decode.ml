@@ -21,9 +21,9 @@ let test_limit_order () =
       Alcotest.(check string) "id" "ORD-1" cl_ord_id;
       Alcotest.(check string) "symbol" "AAPL" symbol;
       Alcotest.(check bool) "buy" true (side = Buy);
-      Alcotest.(check (float 1e-9)) "qty" 100.0 order_qty;
+      check_decimal "qty" "100" order_qty;
       Alcotest.(check bool) "limit" true (order_type = Limit);
-      Alcotest.(check (option (float 1e-9))) "price" (Some 187.25) price
+      Alcotest.(check (option string)) "price" (Some "187.25") (Option.map Decimal.to_string price)
   | _ -> Alcotest.fail "expected NewOrderSingle"
 
 let test_market_order_has_no_price () =
@@ -46,9 +46,9 @@ let test_execution_report () =
   | Execution_report { exec_type; order_status; leaves_qty; cum_qty; avg_px; _ } ->
       Alcotest.(check bool) "trade" true (exec_type = Exec_trade);
       Alcotest.(check bool) "partially filled" true (order_status = Partially_filled);
-      Alcotest.(check (float 1e-9)) "leaves" 40.0 leaves_qty;
-      Alcotest.(check (float 1e-9)) "cum" 60.0 cum_qty;
-      Alcotest.(check (float 1e-9)) "avg px" 187.24 avg_px
+      check_decimal "leaves" "40" leaves_qty;
+      check_decimal "cum" "60" cum_qty;
+      check_decimal "avg px" "187.24" avg_px
   | _ -> Alcotest.fail "expected ExecutionReport"
 
 let test_cancel_request () =
@@ -72,7 +72,7 @@ let test_invalid_values () =
   (* OCaml's float_of_string would accept these; FIX does not. *)
   List.iter
     (fun quantity -> check_decode_error ~expected:(Invalid_value { tag = 38; value = quantity }) (order_with ~side:"1" ~quantity))
-    [ "1e3"; "nan"; "1_000"; "."; "1.2.3" ]
+    [ "1e3"; "nan"; "1_000"; "."; "1.2.3"; "+1"; "0x10" ]
 
 let test_missing_header_field () =
   let without_sender = Encode.encode ~msg_type:"0" [ (56, "BROKER1"); (34, "1") ] in

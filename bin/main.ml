@@ -6,7 +6,7 @@ open Fix_parser
 
 let ( let* ) = Result.bind
 
-let format_decimal value = Printf.sprintf "%g" value
+let format_decimal = Decimal.to_string
 
 (* The typed fields worth showing for each message, as (label, value) rows. *)
 let summary_rows (decoded : Decode.t) =

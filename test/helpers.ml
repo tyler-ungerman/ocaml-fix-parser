@@ -27,3 +27,6 @@ let check_decode_error ~expected wire_text =
   match Decode.decode (parse_ok wire_text) with
   | Ok _ -> Alcotest.fail "expected a decode error, but the message was accepted"
   | Error actual -> Alcotest.check error_testable "decode error" expected actual
+
+(* Decimals are compared by their exact printed form. *)
+let check_decimal label expected_text actual = Alcotest.(check string) label expected_text (Decimal.to_string actual)

@@ -31,8 +31,12 @@ let describe_order wire_message =
   let* decoded = Decode.decode message in
   match decoded.body with
   | New_order_single { cl_ord_id; side; order_qty; symbol; price; _ } ->
-      let price_text = match price with Some limit -> Printf.sprintf "at %g" limit | None -> "at market" in
-      Ok (Printf.sprintf "%s: %s %g %s %s" cl_ord_id (Decode.side_to_string side) order_qty symbol price_text)
+      let price_text =
+        match price with Some limit -> "at " ^ Decimal.to_string limit | None -> "at market"
+      in
+      Ok
+        (Printf.sprintf "%s: %s %s %s %s" cl_ord_id (Decode.side_to_string side) (Decimal.to_string order_qty)
+           symbol price_text)
   | other -> Ok (Decode.message_name other)
 
 let () =

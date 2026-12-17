@@ -98,6 +98,10 @@ raw bytes ─► Framer ─► Field.split ─► Message.parse ─► Decode.de
                        pairs          checksum
 ```
 
+Prices and quantities are `Decimal.t`, an exact fixed-point type: `187.25` stays
+`187.25`, `0.1 + 0.2` is exactly `0.3`, and arithmetic that would overflow raises
+instead of wrapping. Floats never touch money.
+
 Supported message types: Logon (`A`), Heartbeat (`0`), NewOrderSingle (`D`),
 OrderCancelRequest (`F`) and ExecutionReport (`8`). Anything else decodes to `Other` with
 its raw fields kept.
@@ -107,6 +111,7 @@ its raw fields kept.
 ```
 lib/                  the library (Fix_parser)
   tag.ml              tag numbers and names
+  decimal.ml(i)       exact fixed-point prices and quantities
   field.ml            tag=value splitting
   checksum.ml         FIX checksum
   message.ml(i)       structural validation, field lookup
@@ -125,8 +130,7 @@ docs/SPEC.md          design spec and scope
 
 This covers the parsing side of FIX, not a full engine. It does **not** handle the
 session layer (logon handshake, sequence gaps, resends), repeating groups (they parse as
-flat fields), FIX 5.0/FIXT transport, or binary encodings like SBE. Prices and quantities
-are parsed as `float`, which is fine for inspecting messages but not for accounting. See
+flat fields), FIX 5.0/FIXT transport, or binary encodings like SBE. See
 [`docs/SPEC.md`](docs/SPEC.md) for the full design.
 
 ## License
