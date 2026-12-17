@@ -1,0 +1,5 @@
+(executable
+ (name main)
+ (public_name fixparse)
+ (package fix_parser)
+ (libraries fix_parser))
