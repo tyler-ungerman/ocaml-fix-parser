@@ -1,0 +1,3 @@
+# Matches the hand-written style in this repo. Run `make fmt` (needs ocamlformat).
+profile = default
+margin = 110

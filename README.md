@@ -34,12 +34,12 @@ line 22  INVALID: required tag 44 (Price) is missing
 You need OCaml 4.14+ and dune. The tests also use alcotest.
 
 ```sh
-opam install . --deps-only --with-test
-dune build
-dune test                                  # 30 tests
-dune exec fixparse -- examples/session.fix # explain a sample session
-dune exec examples/stream_example.exe      # frame messages from a fake TCP stream
+make deps    # opam install . --deps-only --with-test
+make         # build and run every test
+make demo    # explain examples/session.fix and run the streaming example
 ```
+
+Or call dune directly: `dune build`, `dune test`, `dune exec fixparse -- examples/session.fix`.
 
 `fixparse` reads files, or stdin if you give it none. It expects one message per line, with
 `|` or the real SOH byte as the delimiter. Blank lines and `#` comments are skipped. It

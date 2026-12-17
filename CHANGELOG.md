@@ -1,0 +1,17 @@
+# Changelog
+
+Versions follow the build phases in the project plan.
+
+## v0.0.2: tooling
+- Stricter compiler warnings across the whole project (`-w +a`, minus the noisy ones).
+- `Makefile` with `build`, `test`, `demo`, `deps`, `fmt` and `clean` targets.
+- `.ocamlformat` and `.editorconfig`.
+
+## v0.0.1: exact decimal prices
+- New `Decimal` module: fixed-point numbers with exact parsing, printing, comparison and
+  overflow-checked arithmetic.
+- Prices and quantities in decoded messages are `Decimal.t`, not `float`.
+
+## v0.0.0: first release
+- Field splitting, structural validation (order, BodyLength, CheckSum), typed decoding of
+  five message types, encoding, stream framing and the `fixparse` CLI.

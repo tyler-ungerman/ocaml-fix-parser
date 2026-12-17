@@ -1,0 +1,7 @@
+; Stricter warnings than dune's defaults, applied to every directory.
+; 4: fragile match, 40-42: record/constructor disambiguation,
+; 44-45: shadowing by open, 70: missing .mli files.
+(env
+ (_
+  (flags
+   (:standard -w +a-4-40-41-42-44-45-70))))
