@@ -1,0 +1,104 @@
+# Spec: ocaml-fix-parser
+
+## Goal
+
+A small, dependency-light OCaml library and command-line tool that reads
+[FIX](https://www.fixtrading.org/standards/) tag=value messages, checks they
+are well formed, and turns the common ones into typed OCaml values.
+
+It should be easy to read first and fast second. Someone who knows FIX but not
+OCaml should be able to follow the code.
+
+## Scope
+
+**In scope**
+
+- FIX 4.2 / 4.4 tag=value encoding, `SOH` (`\x01`) delimited.
+- Human-readable logs that use `|` instead of `SOH` (converted before parsing).
+- Structural validation:
+  - `8` BeginString is the first field, `9` BodyLength the second,
+    `35` MsgType the third, `10` CheckSum the last.
+  - Every field is `tag=value`, where tag is a positive integer and value is non-empty.
+  - BodyLength equals the byte count from just after the `9=…<SOH>` field up to and
+    including the `<SOH>` before `10=`.
+  - CheckSum equals the sum of every byte before `10=`, mod 256, written as three digits.
+- Typed decoding of five message types plus a standard header:
+
+  | MsgType | Name               | Fields decoded                                         |
+  |---------|--------------------|--------------------------------------------------------|
+  | `A`     | Logon              | EncryptMethod (98), HeartBtInt (108)                   |
+  | `0`     | Heartbeat          | TestReqID (112), optional                              |
+  | `D`     | NewOrderSingle     | ClOrdID, Symbol, Side, OrderQty, OrdType, Price*       |
+  | `F`     | OrderCancelRequest | ClOrdID, OrigClOrdID, Symbol, Side                     |
+  | `8`     | ExecutionReport    | OrderID, ExecID, ExecType, OrdStatus, Symbol, Side, LeavesQty, CumQty, AvgPx |
+
+  \* Price is required when OrdType is Limit and must be absent for Market.
+  Header: SenderCompID (49), TargetCompID (56), MsgSeqNum (34), SendingTime (52).
+  Any other MsgType decodes to `Other` with its raw fields kept.
+- An encoder that fills in BodyLength and CheckSum, so tests and tools can build
+  valid messages.
+- A stream framer that pulls complete messages out of a byte buffer and returns the
+  incomplete remainder, for use on a TCP stream.
+- A CLI, `fixparse`, that reads messages one per line from files or stdin and prints
+  a readable breakdown, or a clear error with its line number.
+
+**Out of scope**
+
+- Session layer (logon handshake, sequence recovery, resend requests).
+- Repeating groups (parsed as flat fields, not grouped).
+- FIX 5.0 / FIXT transport, FAST, SBE, FIXML.
+- Exact decimal arithmetic: quantities and prices are parsed as `float`.
+
+## Design
+
+```
+raw bytes ─► Framer ─► Field.split ─► Message.parse ─► Decode.decode
+ (stream)   (one msg)   (tag=value)   (structure,      (typed record)
+                                       length, sum)
+```
+
+Each stage returns `result`, never raises on bad input, and reports one precise
+error. Stages are separate modules so each can be used and tested alone.
+
+| Module     | Responsibility                                               |
+|------------|--------------------------------------------------------------|
+| `Tag`      | Tag numbers as named constants, tag → name lookup            |
+| `Field`    | Split a message into `{ tag; value }` pairs                  |
+| `Checksum` | Compute and format the FIX checksum                          |
+| `Message`  | Validate structure, BodyLength and CheckSum; field lookup    |
+| `Decode`   | Typed header and message variants                            |
+| `Encode`   | Build a valid message from fields                            |
+| `Framer`   | Extract whole messages from a stream buffer                  |
+| `Errors`   | One error type for every stage, with readable messages       |
+
+## Errors
+
+Every failure is a value of `Errors.t`, for example:
+
+- `Malformed_field "35"` (no `=`)
+- `Wrong_field_order { position; expected; found }`
+- `Body_length_mismatch { declared; actual }`
+- `Checksum_mismatch { declared; computed }`
+- `Missing_field 55` / `Invalid_value { tag; value }`
+
+`Errors.to_string` turns each into one readable line that names the tag.
+
+## CLI
+
+```
+fixparse [FILE...]       # reads stdin when no files are given
+```
+
+- Blank lines and lines starting with `#` are skipped.
+- Exit code 0 if every message is valid, 1 if any are not.
+
+## Testing
+
+Alcotest suites, one per module, covering valid messages, each error variant,
+encode→parse round trips, and framing of split and concatenated buffers.
+
+## Acceptance
+
+- `dune build` and `dune test` pass with no warnings.
+- `fixparse examples/session.fix` prints every message, including the deliberately
+  broken ones, with the right error.
