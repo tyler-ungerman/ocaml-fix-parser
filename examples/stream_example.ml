@@ -26,6 +26,7 @@ let limit_buy =
             order_qty = decimal "100";
             order_type = Limit;
             price = Some (decimal "187.25");
+            time_in_force = None;
             parties = [];
           };
     }
@@ -43,6 +44,7 @@ let market_sell =
             order_qty = decimal "50";
             order_type = Market;
             price = None;
+            time_in_force = None;
             parties = [];
           };
     }

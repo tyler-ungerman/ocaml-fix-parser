@@ -127,7 +127,7 @@ let order =
           {
             cl_ord_id = "ORD-1"; symbol = "AAPL"; side = Buy;
             order_qty = Decimal.of_int 100; order_type = Limit;
-            price = Decimal.of_string "187.25"; parties = [];
+            price = Decimal.of_string "187.25"; time_in_force = None; parties = [];
           };
     }
 
@@ -249,6 +249,34 @@ logout with a timeout. It keeps no store of sent messages, so it answers every
 ResendRequest with a GapFill, the usual choice for order entry, where replaying stale
 orders would be dangerous.
 
+## Trading against a real exchange
+
+[`examples/exchange_client.ml`](examples/exchange_client.ml) is a complete FIX client:
+two traders open TCP connections to an exchange, log on through `Session`, trade, and
+log out. Then every message each one sent and received goes through `Order_tracker`,
+which re-derives every fill, quantity and average price independently.
+
+Its sparring partner is [fix-exchange](https://github.com/tyler-ungerman/fix-exchange),
+a matching engine written in C++. From that repo, `scripts/trade_from_ocaml.sh` builds
+both, starts the exchange and runs this client:
+
+```
+BUYER bids for 120 @ 187.30: takes all of S-1 and 20 of S-2
+SELLER reprices the rest of S-2 to 187.40 (now S-3, 40 total)
+BUYER sends an IOC for 50 @ 187.40: 20 fill, 30 are cancelled
+...
+BUYER's orders, rebuilt from 16 messages:
+  B-1          Buy 120 AAPL    Filled     120 filled @ avg 187.2583
+  B-2          Buy 50 AAPL     Canceled   20 filled @ avg 187.4
+  B-3          Buy 10 AAPL     Canceled   0 filled @ avg 0
+
+SELLER's orders, rebuilt from 11 messages:
+  S-1          Sell 100 AAPL   Filled     100 filled @ avg 187.25
+  S-2 -> S-3   Sell 40 AAPL    Filled     40 filled @ avg 187.35
+
+Every fill, quantity and average price checks out.
+```
+
 ## Performance
 
 `make bench` (or `dune exec --profile release bench/bench.exe`) times each stage over
@@ -286,7 +314,7 @@ lib/                  the library (Fix_parser)
   errors.ml           every error, with readable messages
 bin/                  the fixparse CLI (options, text/JSON output, stats)
 test/                 alcotest suites per module, QCheck properties, CLI cram tests
-examples/             sample logs (and their generator), streaming and session demos
+examples/             sample logs (and their generator), streaming, session and exchange-client demos
 bench/                throughput benchmark
 docs/SPEC.md          design spec and scope
 ```

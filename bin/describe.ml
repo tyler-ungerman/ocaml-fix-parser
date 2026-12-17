@@ -8,10 +8,15 @@ let optional_int value = Option.fold value ~none:"-" ~some:string_of_int
 
 let order_text side quantity symbol = Printf.sprintf "%s %s %s" (Decode.side_to_string side) (decimal quantity) symbol
 
-let order_type_text order_type price =
-  match price with
-  | Some limit_price -> Printf.sprintf "%s @ %s" (Decode.order_type_to_string order_type) (decimal limit_price)
-  | None -> Decode.order_type_to_string order_type
+let order_type_text order_type price time_in_force =
+  let base =
+    match price with
+    | Some limit_price -> Printf.sprintf "%s @ %s" (Decode.order_type_to_string order_type) (decimal limit_price)
+    | None -> Decode.order_type_to_string order_type
+  in
+  match time_in_force with
+  | Some Decode.Day | None -> base
+  | Some other -> Printf.sprintf "%s, %s" base (Decode.time_in_force_to_string other)
 
 (* "TRADER1 (role 11), CLIENT1 (role 3)", or no row at all when there are no parties. *)
 let party_rows (parties : Decode.party list) =
@@ -42,11 +47,11 @@ let summary_rows (body : Decode.body) =
   | Sequence_reset { new_seq_no; gap_fill } ->
       [ ("NewSeqNo", string_of_int new_seq_no); ("Mode", if gap_fill then "GapFill" else "Reset") ]
   | Logout { text } -> [ ("Text", optional_text text) ]
-  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties } ->
+  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force; parties } ->
       [
         ("ClOrdID", cl_ord_id);
         ("Order", order_text side order_qty symbol);
-        ("Type", order_type_text order_type price);
+        ("Type", order_type_text order_type price time_in_force);
       ]
       @ party_rows parties
   | Order_cancel_request { cl_ord_id; orig_cl_ord_id; symbol; side } ->
@@ -56,12 +61,12 @@ let summary_rows (body : Decode.body) =
         ("Order", Printf.sprintf "%s %s" (Decode.side_to_string side) symbol);
       ]
   | Order_cancel_replace_request
-      { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; parties } ->
+      { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force; parties } ->
       [
         ("ClOrdID", cl_ord_id);
         ("Replaces", orig_cl_ord_id);
         ("New order", order_text side order_qty symbol);
-        ("Type", order_type_text order_type price);
+        ("Type", order_type_text order_type price time_in_force);
       ]
       @ party_rows parties
   | Order_cancel_reject { order_id; cl_ord_id; orig_cl_ord_id; order_status; response_to; cancel_reject_reason; text } ->

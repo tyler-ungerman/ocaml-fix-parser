@@ -96,8 +96,9 @@ let body : Decode.body Gen.t =
        and+ symbol = identifier
        and+ side = side
        and+ order_qty, order_type, price = order_terms
+       and+ time_in_force = opt (from_table Values.time_in_forces)
        and+ parties = parties in
-       Decode.New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties });
+       Decode.New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force; parties });
       (let+ cl_ord_id = identifier
        and+ orig_cl_ord_id = identifier
        and+ symbol = identifier
@@ -108,9 +109,10 @@ let body : Decode.body Gen.t =
        and+ symbol = identifier
        and+ side = side
        and+ order_qty, order_type, price = order_terms
+       and+ time_in_force = opt (from_table Values.time_in_forces)
        and+ parties = parties in
        Decode.Order_cancel_replace_request
-         { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; parties });
+         { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force; parties });
       (let+ order_id = identifier
        and+ cl_ord_id = identifier
        and+ orig_cl_ord_id = identifier

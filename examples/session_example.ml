@@ -44,7 +44,7 @@ and perform side ~now = function
 
 let order cl_ord_id =
   Decode.New_order_single
-    { cl_ord_id; symbol = "AAPL"; side = Buy; order_qty = Decimal.of_int 100; order_type = Market; price = None; parties = [] }
+    { cl_ord_id; symbol = "AAPL"; side = Buy; order_qty = Decimal.of_int 100; order_type = Market; price = None; time_in_force = None; parties = [] }
 
 let () =
   print_endline "Logon:";

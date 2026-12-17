@@ -28,6 +28,7 @@ let sample_messages =
         order_qty = decimal "100";
         order_type = Limit;
         price = Some (decimal "187.25");
+        time_in_force = None;
         parties = [ { party_id = "TRADER1"; party_id_source = Some "D"; party_role = Some 11 } ];
       }
   in

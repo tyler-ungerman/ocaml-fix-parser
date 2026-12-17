@@ -40,6 +40,7 @@ let price = 44
 let side = 54
 let symbol = 55
 let text = 58
+let time_in_force = 59
 let transact_time = 60
 let cxl_rej_reason = 102
 let exec_type = 150
@@ -89,6 +90,7 @@ let names =
     (side, "Side");
     (symbol, "Symbol");
     (text, "Text");
+    (time_in_force, "TimeInForce");
     (transact_time, "TransactTime");
     (cxl_rej_reason, "CxlRejReason");
     (exec_type, "ExecType");

@@ -42,10 +42,11 @@ let party_fields (parties : Decode.party list) =
   Group.to_fields Group.parties (List.map party_entry parties)
   |> List.map (fun (field : Field.t) -> (field.tag, field.value))
 
-let order_terms_fields ~order_qty ~order_type ~price =
+let order_terms_fields ~order_qty ~order_type ~price ~time_in_force =
   decimal Tag.order_qty order_qty
   @ code Values.order_types Tag.ord_type order_type
   @ optional decimal Tag.price price
+  @ optional (code Values.time_in_forces) Tag.time_in_force time_in_force
 
 (* The MsgType and body fields for each kind of message. *)
 let body_fields (body : Decode.body) =
@@ -66,28 +67,28 @@ let body_fields (body : Decode.body) =
   | Sequence_reset { new_seq_no; gap_fill } ->
       ("4", code Values.yes_no Tag.gap_fill_flag gap_fill @ int Tag.new_seq_no new_seq_no)
   | Logout { text = logout_text } -> ("5", optional text Tag.text logout_text)
-  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties } ->
+  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force; parties } ->
       ( "D",
         text Tag.cl_ord_id cl_ord_id
         @ party_fields parties
         @ text Tag.symbol symbol
         @ code Values.sides Tag.side side
-        @ order_terms_fields ~order_qty ~order_type ~price )
+        @ order_terms_fields ~order_qty ~order_type ~price ~time_in_force )
   | Order_cancel_request { cl_ord_id; orig_cl_ord_id; symbol; side } ->
       ( "F",
         text Tag.orig_cl_ord_id orig_cl_ord_id
         @ text Tag.cl_ord_id cl_ord_id
         @ text Tag.symbol symbol
         @ code Values.sides Tag.side side )
-  | Order_cancel_replace_request { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; parties }
-    ->
+  | Order_cancel_replace_request
+      { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force; parties } ->
       ( "G",
         text Tag.orig_cl_ord_id orig_cl_ord_id
         @ text Tag.cl_ord_id cl_ord_id
         @ party_fields parties
         @ text Tag.symbol symbol
         @ code Values.sides Tag.side side
-        @ order_terms_fields ~order_qty ~order_type ~price )
+        @ order_terms_fields ~order_qty ~order_type ~price ~time_in_force )
   | Order_cancel_reject
       { order_id; cl_ord_id; orig_cl_ord_id; order_status; response_to; cancel_reject_reason; text = reject_text } ->
       ( "9",

@@ -30,6 +30,18 @@ type order_type = Market | Limit
 
 let order_types = [ (Market, "1", "Market"); (Limit, "2", "Limit") ]
 
+(* ---------- TimeInForce (59) ---------- *)
+
+type time_in_force = Day | Good_till_cancel | Immediate_or_cancel | Fill_or_kill
+
+let time_in_forces =
+  [
+    (Day, "0", "Day");
+    (Good_till_cancel, "1", "GoodTillCancel");
+    (Immediate_or_cancel, "3", "ImmediateOrCancel");
+    (Fill_or_kill, "4", "FillOrKill");
+  ]
+
 (* ---------- OrdStatus (39) ---------- *)
 
 type order_status =
@@ -99,6 +111,7 @@ let yes_no = [ (true, "Y", "Yes"); (false, "N", "No") ]
 
 let side_to_string = display_name sides
 let order_type_to_string = display_name order_types
+let time_in_force_to_string = display_name time_in_forces
 let order_status_to_string = display_name order_statuses
 let exec_type_to_string = display_name exec_types
 let cancel_reject_response_to_string = display_name cancel_reject_responses

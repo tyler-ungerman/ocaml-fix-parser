@@ -17,7 +17,7 @@ let test_logon () =
 let test_limit_order () =
   let fields = [ (11, "ORD-1"); (55, "AAPL"); (54, "1"); (38, "100"); (40, "2"); (44, "187.25") ] in
   match (decode_ok (build ~msg_type:"D" fields)).body with
-  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties = [] } ->
+  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force = None; parties = [] } ->
       Alcotest.(check string) "id" "ORD-1" cl_ord_id;
       Alcotest.(check string) "symbol" "AAPL" symbol;
       Alcotest.(check bool) "buy" true (side = Buy);
@@ -120,6 +120,15 @@ let test_logout () =
 
 (* ---------- Order messages ---------- *)
 
+let test_time_in_force () =
+  let order time_in_force_code =
+    build ~msg_type:"D" [ (11, "A"); (55, "X"); (54, "1"); (38, "5"); (40, "1"); (59, time_in_force_code) ]
+  in
+  (match (decode_ok (order "3")).body with
+  | New_order_single { time_in_force = Some Immediate_or_cancel; _ } -> ()
+  | _ -> Alcotest.fail "expected an IOC order");
+  check_decode_error ~expected:(Invalid_value { tag = 59; value = "9" }) (order "9")
+
 let test_cancel_replace_request () =
   let fields = [ (11, "ORD-2"); (41, "ORD-1"); (55, "AAPL"); (54, "1"); (38, "150"); (40, "2"); (44, "186.50") ] in
   match (decode_ok (build ~msg_type:"G" fields)).body with
@@ -161,6 +170,7 @@ let tests =
     Alcotest.test_case "Reject" `Quick test_reject;
     Alcotest.test_case "SequenceReset" `Quick test_sequence_reset;
     Alcotest.test_case "Logout" `Quick test_logout;
+    Alcotest.test_case "TimeInForce" `Quick test_time_in_force;
     Alcotest.test_case "OrderCancelReplaceRequest" `Quick test_cancel_replace_request;
     Alcotest.test_case "replace follows price rules" `Quick test_replace_follows_price_rules;
     Alcotest.test_case "OrderCancelReject" `Quick test_cancel_reject;

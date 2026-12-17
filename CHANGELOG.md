@@ -2,6 +2,12 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.1.1: trading against a real exchange
+- `examples/exchange_client.ml`: two traders trade over TCP against an exchange
+  (built for [fix-exchange](https://github.com/tyler-ungerman/fix-exchange)) and audit
+  every report with `Order_tracker`.
+- TimeInForce (59) on NewOrderSingle and OrderCancelReplaceRequest: Day, GTC, IOC, FOK.
+
 ## v0.1.0: session layer
 - New `Session`: the FIX session layer as a pure state machine (events in, actions
   out). Initiator and acceptor logon, CompID checks, sequence numbers, gap detection

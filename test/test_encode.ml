@@ -28,6 +28,7 @@ let test_typed_order_matches_raw_fields () =
             order_qty = Decimal.of_int 100;
             order_type = Limit;
             price;
+            time_in_force = None;
             parties = [];
           };
     }

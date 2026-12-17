@@ -44,6 +44,7 @@ type body =
       order_qty : Decimal.t;
       order_type : order_type;
       price : Decimal.t option;  (** present exactly when order_type = Limit *)
+      time_in_force : time_in_force option;  (** absent means Day *)
       parties : party list;
     }
   | Order_cancel_request of {
@@ -60,6 +61,7 @@ type body =
       order_qty : Decimal.t;
       order_type : order_type;
       price : Decimal.t option;
+      time_in_force : time_in_force option;
       parties : party list;
     }
   | Order_cancel_reject of {
@@ -217,8 +219,9 @@ let decode_new_order_single message =
   let* symbol = required message Tag.symbol in
   let* side = required_as (parse_code sides) message Tag.side in
   let* order_qty, order_type, price = decode_order_terms message in
+  let* time_in_force = optional_as (parse_code time_in_forces) message Tag.time_in_force in
   let* parties = decode_parties message in
-  Ok (New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties })
+  Ok (New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force; parties })
 
 let decode_order_cancel_request message =
   let* cl_ord_id = required message Tag.cl_ord_id in
@@ -233,10 +236,11 @@ let decode_order_cancel_replace_request message =
   let* symbol = required message Tag.symbol in
   let* side = required_as (parse_code sides) message Tag.side in
   let* order_qty, order_type, price = decode_order_terms message in
+  let* time_in_force = optional_as (parse_code time_in_forces) message Tag.time_in_force in
   let* parties = decode_parties message in
   Ok
     (Order_cancel_replace_request
-       { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; parties })
+       { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; time_in_force; parties })
 
 let decode_order_cancel_reject message =
   let* order_id = required message Tag.order_id in

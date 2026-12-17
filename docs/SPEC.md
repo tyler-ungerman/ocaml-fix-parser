@@ -33,9 +33,9 @@ OCaml should be able to follow the code.
   | `3`     | Reject                    | RefSeqNum (45); optional RefTagID, RefMsgType, SessionRejectReason, Text |
   | `4`     | SequenceReset             | NewSeqNo (36), GapFillFlag (123, default N)         |
   | `5`     | Logout                    | Text (58), optional                                 |
-  | `D`     | NewOrderSingle            | ClOrdID, Symbol, Side, OrderQty, OrdType, Price*    |
+  | `D`     | NewOrderSingle            | ClOrdID, Symbol, Side, OrderQty, OrdType, Price*; optional TimeInForce |
   | `F`     | OrderCancelRequest        | ClOrdID, OrigClOrdID, Symbol, Side                  |
-  | `G`     | OrderCancelReplaceRequest | ClOrdID, OrigClOrdID, Symbol, Side, OrderQty, OrdType, Price* |
+  | `G`     | OrderCancelReplaceRequest | ClOrdID, OrigClOrdID, Symbol, Side, OrderQty, OrdType, Price*; optional TimeInForce |
   | `9`     | OrderCancelReject         | OrderID, ClOrdID, OrigClOrdID, OrdStatus, CxlRejResponseTo; optional CxlRejReason, Text |
   | `8`     | ExecutionReport           | OrderID, ExecID, ExecType, OrdStatus, Symbol, Side, LeavesQty, CumQty, AvgPx; optional ClOrdID, OrigClOrdID, LastQty, LastPx |
 

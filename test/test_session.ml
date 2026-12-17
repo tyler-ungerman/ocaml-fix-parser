@@ -43,6 +43,7 @@ let new_order =
       order_qty = Decimal.of_int 100;
       order_type = Market;
       price = None;
+      time_in_force = None;
       parties = [];
     }
 
