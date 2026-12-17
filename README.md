@@ -119,6 +119,20 @@ Anything else decodes to `Other` with its raw fields kept. Enumerated values (Si
 OrdType, OrdStatus, ExecType…) live in one table each in `values.ml`, so parsing,
 encoding and printing can't drift apart.
 
+### Repeating groups
+
+Groups are described by data, not code: the count tag, the tag every entry starts
+with, and the tags an entry may contain. Parties (453) is built in and decoded into
+typed `party` records on orders, replaces and execution reports:
+
+```
+453=2 | 448=TYLER | 447=D | 452=11 | 448=CLIENT1-FUND | 447=D | 452=3
+count   └──────── entry 1 ───────┘   └──────────── entry 2 ──────────┘
+```
+
+Any other group works the same way with your own `Group.definition`. Wrong counts and
+entries that don't start with the right tag are reported as errors.
+
 ## Project layout
 
 ```
@@ -129,6 +143,7 @@ lib/                  the library (Fix_parser)
   checksum.ml         FIX checksum
   message.ml(i)       structural validation, field lookup
   values.ml           enumerated values (Side, OrdStatus...) as tables
+  group.ml            repeating groups (Parties built in)
   decode.ml           typed messages
   encode.ml           build valid messages
   framer.ml(i)        split a byte stream into messages

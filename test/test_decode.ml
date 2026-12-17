@@ -17,7 +17,7 @@ let test_logon () =
 let test_limit_order () =
   let fields = [ (11, "ORD-1"); (55, "AAPL"); (54, "1"); (38, "100"); (40, "2"); (44, "187.25") ] in
   match (decode_ok (build ~msg_type:"D" fields)).body with
-  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price } ->
+  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties = [] } ->
       Alcotest.(check string) "id" "ORD-1" cl_ord_id;
       Alcotest.(check string) "symbol" "AAPL" symbol;
       Alcotest.(check bool) "buy" true (side = Buy);

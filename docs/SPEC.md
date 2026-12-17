@@ -42,6 +42,8 @@ OCaml should be able to follow the code.
   \* Price is required when OrdType is Limit and must be absent for Market.
   Header: SenderCompID (49), TargetCompID (56), MsgSeqNum (34), SendingTime (52).
   Any other MsgType decodes to `Other` with its raw fields kept.
+- Repeating groups described by data (count tag, first tag, member tags), with count
+  and ordering checks. Parties (453) is decoded into typed records on D, G and 8.
 - An encoder that fills in BodyLength and CheckSum, so tests and tools can build
   valid messages.
 - A stream framer that pulls complete messages out of a byte buffer and returns the
@@ -52,7 +54,7 @@ OCaml should be able to follow the code.
 **Out of scope**
 
 - Session layer (logon handshake, sequence recovery, resend requests).
-- Repeating groups (parsed as flat fields, not grouped).
+- Nested repeating groups (a group inside a group entry).
 - FIX 5.0 / FIXT transport, FAST, SBE, FIXML.
 
 ## Design
@@ -74,6 +76,7 @@ error. Stages are separate modules so each can be used and tested alone.
 | `Checksum` | Compute and format the FIX checksum                          |
 | `Message`  | Validate structure, BodyLength and CheckSum; field lookup    |
 | `Values`   | Enumerated field values, one table per enum                  |
+| `Group`    | Repeating groups: definitions, extraction, validation        |
 | `Decode`   | Typed header and message variants                            |
 | `Encode`   | Build a valid message from fields                            |
 | `Framer`   | Extract whole messages from a stream buffer                  |
@@ -88,6 +91,7 @@ Every failure is a value of `Errors.t`, for example:
 - `Body_length_mismatch { declared; actual }`
 - `Checksum_mismatch { declared; computed }`
 - `Missing_field 55` / `Invalid_value { tag; value }`
+- `Group_count_mismatch { count_tag; declared; found }`
 
 `Errors.to_string` turns each into one readable line that names the tag.
 

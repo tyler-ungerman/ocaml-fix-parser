@@ -12,6 +12,8 @@ type t =
   | Checksum_mismatch of { declared : int; computed : int }
   | Missing_field of int
   | Invalid_value of { tag : int; value : string }
+  | Group_count_mismatch of { count_tag : int; declared : int; found : int }
+  | Group_entry_out_of_order of { count_tag : int; expected : int; found : int }
 
 let tag_label tag =
   match Tag.name tag with
@@ -34,3 +36,8 @@ let to_string = function
       Printf.sprintf "CheckSum says %03d but the message sums to %03d" declared computed
   | Missing_field tag -> Printf.sprintf "required tag %s is missing" (tag_label tag)
   | Invalid_value { tag; value } -> Printf.sprintf "tag %s has invalid value %S" (tag_label tag) value
+  | Group_count_mismatch { count_tag; declared; found } ->
+      Printf.sprintf "group %s declares %d entries but has %d" (tag_label count_tag) declared found
+  | Group_entry_out_of_order { count_tag; expected; found } ->
+      Printf.sprintf "group %s entries must start with tag %s, found tag %s" (tag_label count_tag)
+        (tag_label expected) (tag_label found)

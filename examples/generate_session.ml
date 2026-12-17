@@ -39,7 +39,9 @@ let () =
   broker "A" [ (98, "0"); (108, "30") ];
 
   (* Buy 100 AAPL at 187.25: acknowledged, then 60 fill. *)
-  client "D" [ (11, "ORD-0001"); (55, "AAPL"); (54, "1"); (38, "100"); (40, "2"); (44, "187.25") ];
+  client "D"
+    [ (11, "ORD-0001"); (55, "AAPL"); (54, "1"); (38, "100"); (40, "2"); (44, "187.25");
+      (453, "2"); (448, "TYLER"); (447, "D"); (452, "11"); (448, "CLIENT1-FUND"); (447, "D"); (452, "3") ];
   execution_report ~cl_ord_id:"ORD-0001" ~exec_id:"EXE-1" ~exec_type:"0" ~order_status:"0" ~symbol:"AAPL"
     ~side:"1" ~leaves:"100" ~cum:"0" ~avg_px:"0" ();
   execution_report ~cl_ord_id:"ORD-0001" ~exec_id:"EXE-2" ~exec_type:"F" ~order_status:"1" ~symbol:"AAPL"

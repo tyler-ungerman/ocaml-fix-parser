@@ -95,6 +95,29 @@ let framer_survives_any_chunking =
       in
       recovered = messages && leftover = "")
 
+(* Random party lists: every entry has a PartyID, the other members are optional. *)
+let party_entries =
+  let party_value = Gen.(string_size ~gen:(char_range 'A' 'Z') (int_range 1 8)) in
+  let entry =
+    Gen.map3
+      (fun party_id source role ->
+        let optional tag = function Some value -> [ { Field.tag; value } ] | None -> [] in
+        ({ Field.tag = Tag.party_id; value = party_id } :: optional Tag.party_id_source source)
+        @ optional Tag.party_role (Option.map string_of_int role))
+      party_value (Gen.opt (Gen.oneofl [ "B"; "C"; "D" ])) (Gen.opt (Gen.int_range 1 99))
+  in
+  Gen.list_size (Gen.int_range 0 6) entry
+
+let groups_round_trip =
+  property "repeating groups survive encode then parse" party_entries
+    ~print:(fun entries -> string_of_int (List.length entries) ^ " entries")
+    (fun entries ->
+      let group_fields = Group.to_fields Group.parties entries in
+      let wire = Encode.encode ~msg_type:"D" ((55, "AAPL") :: List.map (fun (field : Field.t) -> (field.tag, field.value)) group_fields) in
+      match Message.parse wire with
+      | Ok message -> Group.find Group.parties message.fields = Ok entries
+      | Error _ -> false)
+
 (* ---------- Decimals ---------- *)
 
 let decimal_prints_back_to_itself =
@@ -130,6 +153,7 @@ let tests =
     every_single_byte_corruption_is_caught;
     nothing_raises_on_garbage;
     framer_survives_any_chunking;
+    groups_round_trip;
     decimal_prints_back_to_itself;
     decimal_addition_commutes;
     decimal_division_undoes_multiplication;

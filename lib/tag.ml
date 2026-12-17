@@ -41,6 +41,12 @@ let transact_time = 60
 let cxl_rej_reason = 102
 let exec_type = 150
 let leaves_qty = 151
+
+(* Parties group *)
+let party_id_source = 447
+let party_id = 448
+let party_role = 452
+let no_party_ids = 453
 let cxl_rej_response_to = 434
 
 let names =
@@ -81,6 +87,10 @@ let names =
     (cxl_rej_reason, "CxlRejReason");
     (exec_type, "ExecType");
     (leaves_qty, "LeavesQty");
+    (party_id_source, "PartyIDSource");
+    (party_id, "PartyID");
+    (party_role, "PartyRole");
+    (no_party_ids, "NoPartyIDs");
     (cxl_rej_response_to, "CxlRejResponseTo");
   ]
 

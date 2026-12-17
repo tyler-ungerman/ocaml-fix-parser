@@ -3,6 +3,13 @@
 (* Re-export Side, OrdType, OrdStatus... so callers can write Decode.Buy. *)
 include Values
 
+(* One entry of the Parties (453) group. *)
+type party = {
+  party_id : string;
+  party_id_source : string option;  (** e.g. "D" proprietary, "B" BIC *)
+  party_role : int option;  (** e.g. 1 executing firm, 3 client, 11 originating trader *)
+}
+
 type header = {
   sender_comp_id : string;
   target_comp_id : string;
@@ -36,6 +43,7 @@ type body =
       order_qty : Decimal.t;
       order_type : order_type;
       price : Decimal.t option;  (** present exactly when order_type = Limit *)
+      parties : party list;
     }
   | Order_cancel_request of {
       cl_ord_id : string;
@@ -51,6 +59,7 @@ type body =
       order_qty : Decimal.t;
       order_type : order_type;
       price : Decimal.t option;
+      parties : party list;
     }
   | Order_cancel_reject of {
       order_id : string;
@@ -71,6 +80,7 @@ type body =
       leaves_qty : Decimal.t;
       cum_qty : Decimal.t;
       avg_px : Decimal.t;
+      parties : party list;
     }
   (* ----- Anything else, kept raw ----- *)
   | Other of { msg_type : string; fields : Field.t list }
@@ -109,6 +119,34 @@ let optional_as parse message tag =
       | None -> Error (Errors.Invalid_value { tag; value }))
 
 let optional message tag = Message.find message tag
+
+(* ---------- Repeating groups ---------- *)
+
+let decode_party (entry : Group.entry) =
+  let* party_id =
+    match Group.entry_value entry Tag.party_id with
+    | Some party_id -> Ok party_id
+    | None -> Error (Errors.Missing_field Tag.party_id)
+  in
+  let party_id_source = Group.entry_value entry Tag.party_id_source in
+  let* party_role =
+    match Group.entry_value entry Tag.party_role with
+    | None -> Ok None
+    | Some role_text -> (
+        match parse_int role_text with
+        | Some role -> Ok (Some role)
+        | None -> Error (Errors.Invalid_value { tag = Tag.party_role; value = role_text }))
+  in
+  Ok { party_id; party_id_source; party_role }
+
+let decode_parties (message : Message.t) =
+  let* entries = Group.find Group.parties message.fields in
+  List.fold_right
+    (fun entry decoded_so_far ->
+      let* rest = decoded_so_far in
+      let* party = decode_party entry in
+      Ok (party :: rest))
+    entries (Ok [])
 
 (* ---------- Header ---------- *)
 
@@ -172,7 +210,8 @@ let decode_new_order_single message =
   let* symbol = required message Tag.symbol in
   let* side = required_as (parse_code sides) message Tag.side in
   let* order_qty, order_type, price = decode_order_terms message in
-  Ok (New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price })
+  let* parties = decode_parties message in
+  Ok (New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties })
 
 let decode_order_cancel_request message =
   let* cl_ord_id = required message Tag.cl_ord_id in
@@ -187,7 +226,10 @@ let decode_order_cancel_replace_request message =
   let* symbol = required message Tag.symbol in
   let* side = required_as (parse_code sides) message Tag.side in
   let* order_qty, order_type, price = decode_order_terms message in
-  Ok (Order_cancel_replace_request { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price })
+  let* parties = decode_parties message in
+  Ok
+    (Order_cancel_replace_request
+       { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; parties })
 
 let decode_order_cancel_reject message =
   let* order_id = required message Tag.order_id in
@@ -211,9 +253,10 @@ let decode_execution_report message =
   let* leaves_qty = required_as parse_decimal message Tag.leaves_qty in
   let* cum_qty = required_as parse_decimal message Tag.cum_qty in
   let* avg_px = required_as parse_decimal message Tag.avg_px in
+  let* parties = decode_parties message in
   Ok
     (Execution_report
-       { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px })
+       { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px; parties })
 
 (* ---------- Entry point ---------- *)
 

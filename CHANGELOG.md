@@ -2,6 +2,13 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.0.5: repeating groups
+- New `Group` module: groups are defined by count tag, first tag and member tags, with
+  count and ordering validation.
+- Parties (453) decoded into typed `party` records on NewOrderSingle,
+  OrderCancelReplaceRequest and ExecutionReport, and shown by the CLI.
+- Group round-trip property test.
+
 ## v0.0.4: more message types
 - Decode TestRequest, ResendRequest, Reject, SequenceReset, Logout,
   OrderCancelReplaceRequest and OrderCancelReject (twelve types in total).

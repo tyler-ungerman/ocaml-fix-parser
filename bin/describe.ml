@@ -13,6 +13,15 @@ let order_type_text order_type price =
   | Some limit_price -> Printf.sprintf "%s @ %s" (Decode.order_type_to_string order_type) (decimal limit_price)
   | None -> Decode.order_type_to_string order_type
 
+(* "TRADER1 (role 11), CLIENT1 (role 3)", or no row at all when there are no parties. *)
+let party_rows (parties : Decode.party list) =
+  let party_text (party : Decode.party) =
+    match party.party_role with
+    | Some role -> Printf.sprintf "%s (role %d)" party.party_id role
+    | None -> party.party_id
+  in
+  if parties = [] then [] else [ ("Parties", String.concat ", " (List.map party_text parties)) ]
+
 (* The typed fields worth showing for each message, as (label, value) rows. *)
 let summary_rows (body : Decode.body) =
   match body with
@@ -33,25 +42,28 @@ let summary_rows (body : Decode.body) =
   | Sequence_reset { new_seq_no; gap_fill } ->
       [ ("NewSeqNo", string_of_int new_seq_no); ("Mode", if gap_fill then "GapFill" else "Reset") ]
   | Logout { text } -> [ ("Text", optional_text text) ]
-  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price } ->
+  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties } ->
       [
         ("ClOrdID", cl_ord_id);
         ("Order", order_text side order_qty symbol);
         ("Type", order_type_text order_type price);
       ]
+      @ party_rows parties
   | Order_cancel_request { cl_ord_id; orig_cl_ord_id; symbol; side } ->
       [
         ("ClOrdID", cl_ord_id);
         ("Cancels", orig_cl_ord_id);
         ("Order", Printf.sprintf "%s %s" (Decode.side_to_string side) symbol);
       ]
-  | Order_cancel_replace_request { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price } ->
+  | Order_cancel_replace_request
+      { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; parties } ->
       [
         ("ClOrdID", cl_ord_id);
         ("Replaces", orig_cl_ord_id);
         ("New order", order_text side order_qty symbol);
         ("Type", order_type_text order_type price);
       ]
+      @ party_rows parties
   | Order_cancel_reject { order_id; cl_ord_id; orig_cl_ord_id; order_status; response_to; cancel_reject_reason; text } ->
       [
         ("OrderID", order_id);
@@ -60,7 +72,8 @@ let summary_rows (body : Decode.body) =
         ("Reason", optional_int cancel_reject_reason);
         ("Text", optional_text text);
       ]
-  | Execution_report { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px } ->
+  | Execution_report
+      { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px; parties } ->
       [
         ("OrderID", order_id);
         ("ExecID", exec_id);
@@ -69,6 +82,7 @@ let summary_rows (body : Decode.body) =
         ("Order", Printf.sprintf "%s %s" (Decode.side_to_string side) symbol);
         ("Filled", Printf.sprintf "%s @ avg %s, %s left" (decimal cum_qty) (decimal avg_px) (decimal leaves_qty));
       ]
+      @ party_rows parties
   | Other { msg_type; fields } -> [ ("MsgType", msg_type); ("Fields", string_of_int (List.length fields)) ]
 
 let print_message ~line_number (message : Message.t) (decoded : Decode.t) =
