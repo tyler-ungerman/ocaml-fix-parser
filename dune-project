@@ -21,4 +21,5 @@
  (depends
   (ocaml
    (>= 4.14))
-  (alcotest :with-test)))
+  (alcotest :with-test)
+  (qcheck-core :with-test)))

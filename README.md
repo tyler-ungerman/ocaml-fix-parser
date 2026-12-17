@@ -121,10 +121,21 @@ lib/                  the library (Fix_parser)
   readable.ml         '|' <-> SOH conversion
   errors.ml           every error, with readable messages
 bin/main.ml           the fixparse CLI
-test/                 alcotest suites, one per module
+test/                 alcotest suites per module + QCheck property tests
 examples/             sample session + streaming example
 docs/SPEC.md          design spec and scope
 ```
+
+## Testing
+
+Unit tests cover every module and error case. On top of that, property tests generate
+thousands of random inputs per run and check that:
+
+- encoding then parsing any message gives back the same fields,
+- changing **any single byte** of a valid message is always detected,
+- parsing, decoding and framing never raise, whatever bytes they're given,
+- the framer recovers every message however a stream is cut into reads,
+- `Decimal` arithmetic is exact (`(a × b) / b = a`, `(a + b) − b = a`).
 
 ## Scope and limitations
 

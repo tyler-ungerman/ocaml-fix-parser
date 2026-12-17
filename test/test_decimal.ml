@@ -41,7 +41,9 @@ let test_division_rounds_half_away_from_zero () =
   Alcotest.(check string) "-2 / 3" "-0.67" (divide ~scale:2 "-2" "3");
   Alcotest.(check string) "0.125 / 1" "0.13" (divide ~scale:2 "0.125" "1");
   Alcotest.(check string) "1.5 / 0.25" "6" (divide ~scale:0 "1.5" "0.25");
-  Alcotest.(check string) "divide by zero" "none" (divide ~scale:2 "1" "0")
+  Alcotest.(check string) "divide by zero" "none" (divide ~scale:2 "1" "0");
+  (* Found by property testing: trailing zeros used to cause a needless overflow. *)
+  Alcotest.(check string) "trailing zeros" "9.700" (divide ~scale:3 "4617200000" "476000000.000000")
 
 let test_comparison_ignores_spelling () =
   Alcotest.(check bool) "1.50 = 1.5" true (Decimal.equal (decimal "1.50") (decimal "1.5"));

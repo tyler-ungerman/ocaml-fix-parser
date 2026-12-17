@@ -124,6 +124,8 @@ let div ~scale numerator denominator =
   if is_zero denominator then None
   else if scale < 0 || scale > max_scale then raise Overflow
   else
+    (* Dropping trailing zeros first keeps the rescaling below as small as possible. *)
+    let numerator = normalize numerator and denominator = normalize denominator in
     (* result_units / 10^scale = (n / 10^ns) / (d / 10^ds)
        so result_units = n * 10^(scale + ds - ns) / d *)
     let exponent = scale + denominator.scale - numerator.scale in

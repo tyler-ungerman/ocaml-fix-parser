@@ -2,6 +2,13 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.0.3: property-based tests
+- QCheck properties: encode→parse round trips, every single-byte corruption is rejected,
+  parsing/decoding/framing never raise on garbage, the framer recovers messages from any
+  chunking, and Decimal laws (print round trip, add/sub, mul/div, ordering).
+- Fix: `Decimal.div` normalizes before rescaling, so trailing zeros no longer overflow
+  (found by the new properties).
+
 ## v0.0.2: tooling
 - Stricter compiler warnings across the whole project (`-w +a`, minus the noisy ones).
 - `Makefile` with `build`, `test`, `demo`, `deps`, `fmt` and `clean` targets.
