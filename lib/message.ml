@@ -45,8 +45,8 @@ let parse wire_text =
   in
 
   (* The body runs from just after "9=...<SOH>" up to the start of "10=". *)
-  let body_start = String.length (Field.to_wire begin_field) + String.length (Field.to_wire length_field) in
-  let checksum_start = String.length wire_text - String.length (Field.to_wire checksum_field) in
+  let body_start = Field.wire_length begin_field + Field.wire_length length_field in
+  let checksum_start = String.length wire_text - Field.wire_length checksum_field in
   let actual_body_length = checksum_start - body_start in
 
   let* declared_body_length = parse_body_length body_length_text in
@@ -72,7 +72,11 @@ let parse wire_text =
     }
 
 let find message tag =
-  List.find_map (fun (field : Field.t) -> if field.tag = tag then Some field.value else None) message.fields
+  let rec search = function
+    | [] -> None
+    | (field : Field.t) :: rest -> if field.tag = tag then Some field.value else search rest
+  in
+  search message.fields
 
 let find_all message tag =
   List.filter_map (fun (field : Field.t) -> if field.tag = tag then Some field.value else None) message.fields

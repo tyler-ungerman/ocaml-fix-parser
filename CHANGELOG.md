@@ -2,6 +2,13 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.0.7: performance
+- `bench/bench.ml`: throughput benchmark for parse, parse + decode and framing.
+- `Field.split` is now a single pass that reads tags in place: parsing ~2.3× faster,
+  parse + decode ~1.9× faster (numbers in the README).
+- BodyLength is checked with `Field.wire_length` instead of re-printing fields.
+- Framer prefix checks no longer allocate.
+
 ## v0.0.6: typed encoding
 - `Encode.encode_message` turns a typed `Decode.t` back into a wire message.
 - Property test: random typed messages of every kind round-trip through

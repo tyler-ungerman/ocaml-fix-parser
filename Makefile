@@ -1,6 +1,6 @@
 # Shortcuts for common tasks. Everything here is plain dune underneath.
 
-.PHONY: all build test demo deps fmt clean
+.PHONY: all build test demo bench deps fmt clean
 
 all: build test
 
@@ -14,6 +14,10 @@ test:
 demo: build
 	-dune exec fixparse -- examples/session.fix
 	dune exec examples/stream_example.exe
+
+# Throughput of each stage, built with release optimisations.
+bench:
+	dune exec --profile release bench/bench.exe
 
 deps:
 	opam install . --deps-only --with-test

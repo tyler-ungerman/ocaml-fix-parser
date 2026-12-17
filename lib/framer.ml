@@ -6,9 +6,13 @@ let message_start = "8=FIX"
 (* "10=" + three digits + SOH *)
 let checksum_field_length = 7
 
+(* Does [text] contain [prefix] at [index]? Compares in place, no copying. *)
 let starts_with_at ~index ~prefix text =
-  index + String.length prefix <= String.length text
-  && String.sub text index (String.length prefix) = prefix
+  let prefix_length = String.length prefix in
+  let rec matches_from offset =
+    offset = prefix_length || (text.[index + offset] = prefix.[offset] && matches_from (offset + 1))
+  in
+  index >= 0 && index + prefix_length <= String.length text && matches_from 0
 
 (* Index of the first occurrence of [pattern] in [text] at or after [from]. *)
 let find_substring ~from ~pattern text =

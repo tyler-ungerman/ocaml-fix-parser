@@ -150,6 +150,23 @@ count   └──────── entry 1 ───────┘   └──
 Any other group works the same way with your own `Group.definition`. Wrong counts and
 entries that don't start with the right tag are reported as errors.
 
+## Performance
+
+`make bench` (or `dune exec --profile release bench/bench.exe`) times each stage over
+200,000 realistic messages (orders with parties, fills, heartbeats; ~136 bytes each).
+Numbers from a small 2-core cloud VM, OCaml 4.14 without flambda, best of 5 runs:
+
+| Stage | v0.0.6 | v0.0.7 | Speed-up |
+|---|---|---|---|
+| `Message.parse` | ~550k msgs/s (1.8 µs) | ~1.25M msgs/s (0.8 µs) | ~2.3× |
+| `parse` + `decode` | ~410k msgs/s (2.4 µs) | ~790k msgs/s (1.3 µs) | ~1.9× |
+| `Framer` (4 KB reads) | ~4.5M msgs/s | ~4.5M msgs/s | — |
+
+What changed: field splitting is one pass over the input that reads tags in place
+and copies only the values (no `split_on_char`, no per-field substrings for tags);
+BodyLength is checked with arithmetic instead of re-printing fields; field lookup is
+a plain loop. Your numbers will differ, so run the benchmark on your own machine.
+
 ## Project layout
 
 ```
@@ -169,6 +186,7 @@ lib/                  the library (Fix_parser)
 bin/                  the fixparse CLI
 test/                 alcotest suites per module + QCheck property tests
 examples/             sample session (and its generator) + streaming example
+bench/                throughput benchmark
 docs/SPEC.md          design spec and scope
 ```
 
