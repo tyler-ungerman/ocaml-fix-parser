@@ -10,10 +10,12 @@ build:
 test:
 	dune test --force
 
-# Explain the sample session and run the streaming example.
+# Run the CLI on the sample logs, then every example program.
 demo: build
 	-dune exec fixparse -- examples/session.fix
+	-dune exec fixparse -- --orders examples/bad_fills.fix
 	dune exec examples/stream_example.exe
+	dune exec examples/session_example.exe
 
 # Throughput of each stage, built with release optimisations.
 bench:

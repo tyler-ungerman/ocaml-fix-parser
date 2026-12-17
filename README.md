@@ -4,8 +4,10 @@ A small, readable parser for [FIX](https://www.fixtrading.org/standards/) messag
 tag=value protocol that brokers and exchanges use to send orders and fills.
 
 It splits a raw message into fields, checks that it's well formed (field order,
-BodyLength, CheckSum), and turns common messages into typed OCaml values. It also
-includes a stream framer for TCP and a command-line tool, `fixparse`.
+BodyLength, CheckSum), and turns twelve common message types into typed OCaml values
+with exact decimal prices. On top of that it has a stream framer for TCP, an encoder,
+an order tracker that catches bad fills, a session-layer state machine, and a
+command-line tool, `fixparse`.
 
 ```
 $ fixparse examples/session.fix
@@ -14,13 +16,15 @@ line 7  NewOrderSingle (35=D)  FIX.4.4  seq 2  CLIENT1 -> BROKER1
     ClOrdID        ORD-0001
     Order          Buy 100 AAPL
     Type           Limit @ 187.25
-    Verified       body 104 bytes, checksum 229
+    Parties        TYLER (role 11), CLIENT1-FUND (role 3)
+    Verified       body 162 bytes, checksum 020
 
 line 9  ExecutionReport (35=8)  FIX.4.4  seq 3  BROKER1 -> CLIENT1
     OrderID        BRK-AAPL
     ExecID         EXE-2
     Event          Trade -> PartiallyFilled
     Order          Buy AAPL
+    This fill      60 @ 187.24
     Filled         60 @ avg 187.24, 40 left
     Verified       body 152 bytes, checksum 108
 
@@ -43,7 +47,8 @@ You need OCaml 4.14+ and dune. The tests also use alcotest.
 ```sh
 make deps    # opam install . --deps-only --with-test
 make         # build and run every test
-make demo    # explain examples/session.fix and run the streaming example
+make demo    # run the CLI and every example
+make bench   # throughput benchmark
 ```
 
 Or call dune directly: `dune build`, `dune test`, `dune exec fixparse -- examples/session.fix`.
@@ -115,7 +120,8 @@ CheckSum are always filled in for you:
 let order =
   Encode.encode_message
     {
-      header = { sender_comp_id = "CLIENT1"; target_comp_id = "BROKER1"; msg_seq_num = 1; sending_time = None };
+      header =
+        { sender_comp_id = "CLIENT1"; target_comp_id = "BROKER1"; msg_seq_num = 1; sending_time = None; poss_dup = false };
       body =
         New_order_single
           {
@@ -201,6 +207,48 @@ Problems (5)
 It's a pure fold over decoded messages (`Order_tracker.of_messages`), so it works the same
 on a live stream as on a log file.
 
+## Session layer
+
+`Session` is the part of FIX that keeps two engines in step: logon and logout,
+sequence numbers on every message, gap detection with ResendRequest, heartbeats, and
+TestRequests when the other side goes quiet. It's written as a **pure state machine**:
+you give it an event and the current time, and it returns a new state plus actions to
+carry out. It never touches a socket or a clock, which makes every rule easy to test.
+
+```ocaml
+let state, actions = Session.handle config state ~now (Received message) in
+List.iter
+  (function
+    | Session.Send_message wire -> write_to_socket wire
+    | Deliver message -> handle_application_message message
+    | Disconnect reason -> close_connection reason
+    | Log note -> print_endline note)
+  actions
+```
+
+[`examples/session_example.ml`](examples/session_example.ml) runs two sessions over a
+network that loses a message:
+
+```
+An order, then two broker messages; the first is lost on the way:
+     1.0s  CLIENT -> BROKER  #2 NewOrderSingle
+     1.0s  BROKER delivers NewOrderSingle to the application
+     1.5s  BROKER -> CLIENT  #2 Heartbeat                  ** lost in the network **
+     2.0s  BROKER -> CLIENT  #3 Heartbeat
+     2.0s  CLIENT: gap: expected 2, received 3
+     2.0s  CLIENT -> BROKER  #3 ResendRequest
+     2.0s  BROKER: answering ResendRequest from 2 with a GapFill
+     2.0s  BROKER -> CLIENT  #2 SequenceReset
+     2.0s  CLIENT: gap filled up to 4
+```
+
+It handles: initiator and acceptor logon (including a Logon that arrives with a higher
+sequence number than expected), CompID checks, gaps, duplicates (PossDupFlag), numbers
+that are too low, SequenceReset in both modes, heartbeats, TestRequest timeouts, and
+logout with a timeout. It keeps no store of sent messages, so it answers every
+ResendRequest with a GapFill, the usual choice for order entry, where replaying stale
+orders would be dangerous.
+
 ## Performance
 
 `make bench` (or `dune exec --profile release bench/bench.exe`) times each stage over
@@ -233,11 +281,12 @@ lib/                  the library (Fix_parser)
   encode.ml           build valid messages
   framer.ml(i)        split a byte stream into messages
   order_tracker.ml(i) rebuild orders from messages, flag bad fills
+  session.ml(i)       session layer as a pure state machine
   readable.ml         '|' <-> SOH conversion
   errors.ml           every error, with readable messages
 bin/                  the fixparse CLI (options, text/JSON output, stats)
 test/                 alcotest suites per module, QCheck properties, CLI cram tests
-examples/             sample logs (and their generator) + streaming example
+examples/             sample logs (and their generator), streaming and session demos
 bench/                throughput benchmark
 docs/SPEC.md          design spec and scope
 ```
@@ -251,17 +300,30 @@ thousands of random inputs per run and check that:
 - changing **any single byte** of a valid message is always detected,
 - parsing, decoding and framing never raise, whatever bytes they're given,
 - the framer recovers every message however a stream is cut into reads,
+- random typed messages of every kind, and random repeating groups, round-trip through
+  encode → parse → decode unchanged,
 - `Decimal` arithmetic is exact (`(a × b) / b = a`, `(a + b) − b = a`).
+
+The property tests have already paid for themselves: they found an overflow in
+`Decimal.div` that the hand-written tests missed. The order tracker and the session
+layer each have scenario tests for every rule they enforce.
 
 The CLI has end-to-end [cram tests](test/cli.t/run.t): real commands with their exact
 expected output, which double as usage examples.
 
 ## Scope and limitations
 
-This covers the parsing side of FIX, not a full engine. It does **not** handle the
-session layer (logon handshake, sequence gaps, resends), repeating groups (they parse as
-flat fields), FIX 5.0/FIXT transport, or binary encodings like SBE. See
-[`docs/SPEC.md`](docs/SPEC.md) for the full design.
+This is a library and toolkit, not a complete FIX engine. Not included:
+
+- **Networking and persistence.** `Session` decides what to send but you own the
+  socket, the clock and any storage; it gap-fills rather than replaying old messages.
+- **Nested repeating groups** (a group inside a group entry).
+- **Other encodings and versions:** FIX 5.0 / FIXT transport, FIXML, FAST, SBE.
+- **Data dictionaries.** Required fields are checked for the twelve typed messages;
+  other message types are kept raw.
+
+See [`docs/SPEC.md`](docs/SPEC.md) for the full design, and [`CHANGELOG.md`](CHANGELOG.md)
+for how it was built, phase by phase.
 
 ## License
 

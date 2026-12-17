@@ -15,6 +15,7 @@ type header = {
   target_comp_id : string;
   msg_seq_num : int;
   sending_time : string option;
+  poss_dup : bool;  (** PossDupFlag (43): this is a resend of an earlier message *)
 }
 
 type body =
@@ -159,7 +160,9 @@ let decode_header message =
   let* target_comp_id = required message Tag.target_comp_id in
   let* msg_seq_num = required_as parse_int message Tag.msg_seq_num in
   let sending_time = optional message Tag.sending_time in
-  Ok { sender_comp_id; target_comp_id; msg_seq_num; sending_time }
+  let* poss_dup_flag = optional_as (parse_code yes_no) message Tag.poss_dup_flag in
+  let poss_dup = Option.value poss_dup_flag ~default:false in
+  Ok { sender_comp_id; target_comp_id; msg_seq_num; sending_time; poss_dup }
 
 (* ---------- Session messages ---------- *)
 

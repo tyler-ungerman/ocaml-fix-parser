@@ -8,6 +8,7 @@ let sender_comp_id = 49
 let target_comp_id = 56
 let msg_seq_num = 34
 let sending_time = 52
+let poss_dup_flag = 43
 let checksum = 10
 
 (* Session *)
@@ -60,6 +61,7 @@ let names =
     (target_comp_id, "TargetCompID");
     (msg_seq_num, "MsgSeqNum");
     (sending_time, "SendingTime");
+    (poss_dup_flag, "PossDupFlag");
     (checksum, "CheckSum");
     (begin_seq_no, "BeginSeqNo");
     (end_seq_no, "EndSeqNo");
@@ -102,4 +104,4 @@ let name tag = List.assoc_opt tag names
 
 (* Header fields every typed message carries. *)
 let is_standard_header tag =
-  tag = sender_comp_id || tag = target_comp_id || tag = msg_seq_num || tag = sending_time
+  tag = sender_comp_id || tag = target_comp_id || tag = msg_seq_num || tag = sending_time || tag = poss_dup_flag

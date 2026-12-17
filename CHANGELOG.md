@@ -2,6 +2,15 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.1.0: session layer
+- New `Session`: the FIX session layer as a pure state machine (events in, actions
+  out). Initiator and acceptor logon, CompID checks, sequence numbers, gap detection
+  with ResendRequest, GapFill answers, PossDupFlag duplicates, SequenceReset in both
+  modes, heartbeats, TestRequests and logout, with timeouts.
+- The typed header now carries PossDupFlag (43).
+- `examples/session_example.ml`: two sessions recover from a lost message.
+- The library now depends on `unix` (for SendingTime timestamps).
+
 ## v0.0.9: CLI upgrades
 - `--json`: JSON Lines output (header, typed summary, every field with its name), also
   for `--stats` and `--orders`.

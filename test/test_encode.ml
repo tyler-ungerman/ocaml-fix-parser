@@ -18,7 +18,7 @@ let test_typed_order_matches_raw_fields () =
   let price = Decimal.of_string "187.25" in
   let typed_order =
     {
-      Decode.header = { sender_comp_id = "CLIENT1"; target_comp_id = "BROKER1"; msg_seq_num = 7; sending_time = None };
+      Decode.header = { sender_comp_id = "CLIENT1"; target_comp_id = "BROKER1"; msg_seq_num = 7; sending_time = None; poss_dup = false };
       body =
         New_order_single
           {

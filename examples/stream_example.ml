@@ -8,7 +8,7 @@ open Fix_parser
 let ( let* ) = Result.bind
 
 let header msg_seq_num =
-  { Decode.sender_comp_id = "CLIENT1"; target_comp_id = "BROKER1"; msg_seq_num; sending_time = None }
+  { Decode.sender_comp_id = "CLIENT1"; target_comp_id = "BROKER1"; msg_seq_num; sending_time = None; poss_dup = false }
 
 let decimal text = Option.get (Decimal.of_string text)
 

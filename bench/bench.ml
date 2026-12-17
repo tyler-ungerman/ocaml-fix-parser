@@ -16,6 +16,7 @@ let sample_messages =
       target_comp_id = "BROKER1";
       msg_seq_num;
       sending_time = Some "20261217-14:30:00.000";
+      poss_dup = false;
     }
   in
   let order msg_seq_num =

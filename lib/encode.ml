@@ -29,6 +29,7 @@ let header_fields (header : Decode.header) =
   text Tag.sender_comp_id header.sender_comp_id
   @ text Tag.target_comp_id header.target_comp_id
   @ int Tag.msg_seq_num header.msg_seq_num
+  @ (if header.poss_dup then code Values.yes_no Tag.poss_dup_flag true else [])
   @ optional text Tag.sending_time header.sending_time
 
 let party_fields (parties : Decode.party list) =

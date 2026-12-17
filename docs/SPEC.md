@@ -37,10 +37,11 @@ OCaml should be able to follow the code.
   | `F`     | OrderCancelRequest        | ClOrdID, OrigClOrdID, Symbol, Side                  |
   | `G`     | OrderCancelReplaceRequest | ClOrdID, OrigClOrdID, Symbol, Side, OrderQty, OrdType, Price* |
   | `9`     | OrderCancelReject         | OrderID, ClOrdID, OrigClOrdID, OrdStatus, CxlRejResponseTo; optional CxlRejReason, Text |
-  | `8`     | ExecutionReport           | OrderID, ExecID, ExecType, OrdStatus, Symbol, Side, LeavesQty, CumQty, AvgPx |
+  | `8`     | ExecutionReport           | OrderID, ExecID, ExecType, OrdStatus, Symbol, Side, LeavesQty, CumQty, AvgPx; optional ClOrdID, OrigClOrdID, LastQty, LastPx |
 
   \* Price is required when OrdType is Limit and must be absent for Market.
-  Header: SenderCompID (49), TargetCompID (56), MsgSeqNum (34), SendingTime (52).
+  Header: SenderCompID (49), TargetCompID (56), MsgSeqNum (34), SendingTime (52),
+  PossDupFlag (43, default N).
   Any other MsgType decodes to `Other` with its raw fields kept.
 - Repeating groups described by data (count tag, first tag, member tags), with count
   and ordering checks. Parties (453) is decoded into typed records on D, G and 8.
@@ -51,12 +52,17 @@ OCaml should be able to follow the code.
 - An order tracker that rebuilds each order (through replaces and cancels) from a
   message log and flags overfills, fills after close, CumQty/AvgPx that disagree with
   the fills, CumQty + LeavesQty ≠ OrderQty, unknown orders and reused ClOrdIDs.
+- A session layer as a pure state machine: initiator/acceptor logon, CompID checks,
+  sequence numbers, gap detection and ResendRequest, PossDupFlag duplicates,
+  SequenceReset (both modes), heartbeats, TestRequest and logout timeouts.
 - A CLI, `fixparse`, that reads messages one per line from files or stdin and prints
-  a readable breakdown, or a clear error with its line number.
+  a readable breakdown (or JSON, stats, or an order report), or a clear error with its
+  line number.
 
 **Out of scope**
 
-- Session layer (logon handshake, sequence recovery, resend requests).
+- Networking, clocks and message persistence (the session layer is a pure state
+  machine and gap-fills instead of replaying).
 - Nested repeating groups (a group inside a group entry).
 - FIX 5.0 / FIXT transport, FAST, SBE, FIXML.
 
@@ -69,7 +75,9 @@ raw bytes ─► Framer ─► Field.split ─► Message.parse ─► Decode.de
 ```
 
 Each stage returns `result`, never raises on bad input, and reports one precise
-error. Stages are separate modules so each can be used and tested alone.
+error. Prices and quantities are exact `Decimal.t` values throughout. The order
+tracker and session layer sit on top of decoded messages and are pure: state and an
+input in, new state (and, for sessions, actions) out. Stages are separate modules so each can be used and tested alone.
 
 | Module     | Responsibility                                               |
 |------------|--------------------------------------------------------------|
@@ -84,6 +92,7 @@ error. Stages are separate modules so each can be used and tested alone.
 | `Encode`   | Build a valid message from raw fields or typed records       |
 | `Framer`   | Extract whole messages from a stream buffer                  |
 | `Order_tracker` | Rebuild order state from messages and check its numbers |
+| `Session`  | Session-layer state machine: events in, actions out         |
 | `Errors`   | One error type for every stage, with readable messages       |
 
 ## Errors
@@ -120,6 +129,8 @@ property tests on random and corrupted input. Cram tests run the CLI end to end.
 
 ## Acceptance
 
-- `dune build` and `dune test` pass with no warnings.
+- `dune build` and `dune test` pass with no warnings (warnings are errors in dev).
 - `fixparse examples/session.fix` prints every message, including the deliberately
   broken ones, with the right error.
+- `fixparse --orders examples/bad_fills.fix` reports every planted problem.
+- `dune exec examples/session_example.exe` recovers from the lost message.

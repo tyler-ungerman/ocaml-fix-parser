@@ -47,8 +47,9 @@ let header =
   let+ sender_comp_id = identifier
   and+ target_comp_id = identifier
   and+ msg_seq_num = int_range 1 1_000_000
-  and+ sending_time = opt identifier in
-  { Decode.sender_comp_id; target_comp_id; msg_seq_num; sending_time }
+  and+ sending_time = opt identifier
+  and+ poss_dup = bool in
+  { Decode.sender_comp_id; target_comp_id; msg_seq_num; sending_time; poss_dup }
 
 let party =
   let open Gen in
