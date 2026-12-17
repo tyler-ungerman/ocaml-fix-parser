@@ -1,26 +1,7 @@
 (* Turn a validated Message.t into typed OCaml values. *)
 
-type side = Buy | Sell
-type order_type = Market | Limit
-
-type order_status =
-  | New
-  | Partially_filled
-  | Filled
-  | Canceled
-  | Replaced
-  | Pending_cancel
-  | Rejected
-  | Pending_new
-
-type exec_type =
-  | Exec_new
-  | Exec_partial_fill  (** FIX 4.2 *)
-  | Exec_fill  (** FIX 4.2 *)
-  | Exec_canceled
-  | Exec_replaced
-  | Exec_rejected
-  | Exec_trade  (** FIX 4.4 replaces partial fill / fill with trade *)
+(* Re-export Side, OrdType, OrdStatus... so callers can write Decode.Buy. *)
+include Values
 
 type header = {
   sender_comp_id : string;
@@ -30,8 +11,24 @@ type header = {
 }
 
 type body =
+  (* ----- Session messages ----- *)
   | Logon of { encrypt_method : int; heart_bt_int : int }
   | Heartbeat of { test_req_id : string option }
+  | Test_request of { test_req_id : string }
+  | Resend_request of {
+      begin_seq_no : int;
+      end_seq_no : int;  (** 0 means "everything after begin_seq_no" *)
+    }
+  | Reject of {
+      ref_seq_num : int;
+      ref_tag_id : int option;
+      ref_msg_type : string option;
+      session_reject_reason : int option;
+      text : string option;
+    }
+  | Sequence_reset of { new_seq_no : int; gap_fill : bool }
+  | Logout of { text : string option }
+  (* ----- Order messages ----- *)
   | New_order_single of {
       cl_ord_id : string;
       symbol : string;
@@ -46,6 +43,24 @@ type body =
       symbol : string;
       side : side;
     }
+  | Order_cancel_replace_request of {
+      cl_ord_id : string;
+      orig_cl_ord_id : string;
+      symbol : string;
+      side : side;
+      order_qty : Decimal.t;
+      order_type : order_type;
+      price : Decimal.t option;
+    }
+  | Order_cancel_reject of {
+      order_id : string;
+      cl_ord_id : string;
+      orig_cl_ord_id : string;
+      order_status : order_status;
+      response_to : cancel_reject_response_to;
+      cancel_reject_reason : int option;
+      text : string option;
+    }
   | Execution_report of {
       order_id : string;
       exec_id : string;
@@ -57,37 +72,14 @@ type body =
       cum_qty : Decimal.t;
       avg_px : Decimal.t;
     }
+  (* ----- Anything else, kept raw ----- *)
   | Other of { msg_type : string; fields : Field.t list }
 
 type t = { header : header; body : body }
 
 let ( let* ) = Result.bind
 
-(* ---------- Parsing individual values ---------- *)
-
-let parse_side = function "1" -> Some Buy | "2" -> Some Sell | _ -> None
-let parse_order_type = function "1" -> Some Market | "2" -> Some Limit | _ -> None
-
-let parse_order_status = function
-  | "0" -> Some New
-  | "1" -> Some Partially_filled
-  | "2" -> Some Filled
-  | "4" -> Some Canceled
-  | "5" -> Some Replaced
-  | "6" -> Some Pending_cancel
-  | "8" -> Some Rejected
-  | "A" -> Some Pending_new
-  | _ -> None
-
-let parse_exec_type = function
-  | "0" -> Some Exec_new
-  | "1" -> Some Exec_partial_fill
-  | "2" -> Some Exec_fill
-  | "4" -> Some Exec_canceled
-  | "5" -> Some Exec_replaced
-  | "8" -> Some Exec_rejected
-  | "F" -> Some Exec_trade
-  | _ -> None
+(* ---------- Parsing single values ---------- *)
 
 let parse_int text =
   if text <> "" && String.for_all Field.is_digit text then int_of_string_opt text else None
@@ -116,55 +108,106 @@ let optional_as parse message tag =
       | Some parsed -> Ok (Some parsed)
       | None -> Error (Errors.Invalid_value { tag; value }))
 
-(* ---------- Header and message bodies ---------- *)
+let optional message tag = Message.find message tag
+
+(* ---------- Header ---------- *)
 
 let decode_header message =
   let* sender_comp_id = required message Tag.sender_comp_id in
   let* target_comp_id = required message Tag.target_comp_id in
   let* msg_seq_num = required_as parse_int message Tag.msg_seq_num in
-  let sending_time = Message.find message Tag.sending_time in
+  let sending_time = optional message Tag.sending_time in
   Ok { sender_comp_id; target_comp_id; msg_seq_num; sending_time }
+
+(* ---------- Session messages ---------- *)
 
 let decode_logon message =
   let* encrypt_method = required_as parse_int message Tag.encrypt_method in
   let* heart_bt_int = required_as parse_int message Tag.heart_bt_int in
   Ok (Logon { encrypt_method; heart_bt_int })
 
-let decode_heartbeat message =
-  Ok (Heartbeat { test_req_id = Message.find message Tag.test_req_id })
+let decode_heartbeat message = Ok (Heartbeat { test_req_id = optional message Tag.test_req_id })
+
+let decode_test_request message =
+  let* test_req_id = required message Tag.test_req_id in
+  Ok (Test_request { test_req_id })
+
+let decode_resend_request message =
+  let* begin_seq_no = required_as parse_int message Tag.begin_seq_no in
+  let* end_seq_no = required_as parse_int message Tag.end_seq_no in
+  Ok (Resend_request { begin_seq_no; end_seq_no })
+
+let decode_reject message =
+  let* ref_seq_num = required_as parse_int message Tag.ref_seq_num in
+  let* ref_tag_id = optional_as parse_int message Tag.ref_tag_id in
+  let* session_reject_reason = optional_as parse_int message Tag.session_reject_reason in
+  let ref_msg_type = optional message Tag.ref_msg_type in
+  let text = optional message Tag.text in
+  Ok (Reject { ref_seq_num; ref_tag_id; ref_msg_type; session_reject_reason; text })
+
+let decode_sequence_reset message =
+  let* new_seq_no = required_as parse_int message Tag.new_seq_no in
+  let* gap_fill_flag = optional_as (parse_code yes_no) message Tag.gap_fill_flag in
+  Ok (Sequence_reset { new_seq_no; gap_fill = Option.value gap_fill_flag ~default:false })
+
+let decode_logout message = Ok (Logout { text = optional message Tag.text })
+
+(* ---------- Order messages ---------- *)
+
+(* Quantity, type and price, shared by new orders and replaces.
+   A limit order needs a price; a market order must not have one. *)
+let decode_order_terms message =
+  let* order_qty = required_as parse_decimal message Tag.order_qty in
+  let* order_type = required_as (parse_code order_types) message Tag.ord_type in
+  let* price = optional_as parse_decimal message Tag.price in
+  match (order_type, price) with
+  | Limit, None -> Error (Errors.Missing_field Tag.price)
+  | Market, Some _ ->
+      let price_text = Option.value (Message.find message Tag.price) ~default:"" in
+      Error (Errors.Invalid_value { tag = Tag.price; value = price_text })
+  | Limit, Some _ | Market, None -> Ok (order_qty, order_type, price)
 
 let decode_new_order_single message =
   let* cl_ord_id = required message Tag.cl_ord_id in
   let* symbol = required message Tag.symbol in
-  let* side = required_as parse_side message Tag.side in
-  let* order_qty = required_as parse_decimal message Tag.order_qty in
-  let* order_type = required_as parse_order_type message Tag.ord_type in
-  let* price = optional_as parse_decimal message Tag.price in
-  (* A limit order needs a price; a market order must not have one. *)
-  let* () =
-    match (order_type, price) with
-    | Limit, None -> Error (Errors.Missing_field Tag.price)
-    | Market, Some _ ->
-        let price_text = Option.value (Message.find message Tag.price) ~default:"" in
-        Error (Errors.Invalid_value { tag = Tag.price; value = price_text })
-    | Limit, Some _ | Market, None -> Ok ()
-  in
+  let* side = required_as (parse_code sides) message Tag.side in
+  let* order_qty, order_type, price = decode_order_terms message in
   Ok (New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price })
 
 let decode_order_cancel_request message =
   let* cl_ord_id = required message Tag.cl_ord_id in
   let* orig_cl_ord_id = required message Tag.orig_cl_ord_id in
   let* symbol = required message Tag.symbol in
-  let* side = required_as parse_side message Tag.side in
+  let* side = required_as (parse_code sides) message Tag.side in
   Ok (Order_cancel_request { cl_ord_id; orig_cl_ord_id; symbol; side })
+
+let decode_order_cancel_replace_request message =
+  let* cl_ord_id = required message Tag.cl_ord_id in
+  let* orig_cl_ord_id = required message Tag.orig_cl_ord_id in
+  let* symbol = required message Tag.symbol in
+  let* side = required_as (parse_code sides) message Tag.side in
+  let* order_qty, order_type, price = decode_order_terms message in
+  Ok (Order_cancel_replace_request { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price })
+
+let decode_order_cancel_reject message =
+  let* order_id = required message Tag.order_id in
+  let* cl_ord_id = required message Tag.cl_ord_id in
+  let* orig_cl_ord_id = required message Tag.orig_cl_ord_id in
+  let* order_status = required_as (parse_code order_statuses) message Tag.ord_status in
+  let* response_to = required_as (parse_code cancel_reject_responses) message Tag.cxl_rej_response_to in
+  let* cancel_reject_reason = optional_as parse_int message Tag.cxl_rej_reason in
+  let text = optional message Tag.text in
+  Ok
+    (Order_cancel_reject
+       { order_id; cl_ord_id; orig_cl_ord_id; order_status; response_to; cancel_reject_reason; text })
 
 let decode_execution_report message =
   let* order_id = required message Tag.order_id in
   let* exec_id = required message Tag.exec_id in
-  let* exec_type = required_as parse_exec_type message Tag.exec_type in
-  let* order_status = required_as parse_order_status message Tag.ord_status in
+  let* exec_type = required_as (parse_code exec_types) message Tag.exec_type in
+  let* order_status = required_as (parse_code order_statuses) message Tag.ord_status in
   let* symbol = required message Tag.symbol in
-  let* side = required_as parse_side message Tag.side in
+  let* side = required_as (parse_code sides) message Tag.side in
   let* leaves_qty = required_as parse_decimal message Tag.leaves_qty in
   let* cum_qty = required_as parse_decimal message Tag.cum_qty in
   let* avg_px = required_as parse_decimal message Tag.avg_px in
@@ -172,47 +215,39 @@ let decode_execution_report message =
     (Execution_report
        { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px })
 
+(* ---------- Entry point ---------- *)
+
 let decode (message : Message.t) : (t, Errors.t) result =
   let* header = decode_header message in
   let* body =
     match message.msg_type with
     | "A" -> decode_logon message
     | "0" -> decode_heartbeat message
+    | "1" -> decode_test_request message
+    | "2" -> decode_resend_request message
+    | "3" -> decode_reject message
+    | "4" -> decode_sequence_reset message
+    | "5" -> decode_logout message
     | "D" -> decode_new_order_single message
     | "F" -> decode_order_cancel_request message
+    | "G" -> decode_order_cancel_replace_request message
+    | "9" -> decode_order_cancel_reject message
     | "8" -> decode_execution_report message
     | other_type -> Ok (Other { msg_type = other_type; fields = message.fields })
   in
   Ok { header; body }
 
-(* ---------- Display names ---------- *)
-
 let message_name = function
   | Logon _ -> "Logon"
   | Heartbeat _ -> "Heartbeat"
+  | Test_request _ -> "TestRequest"
+  | Resend_request _ -> "ResendRequest"
+  | Reject _ -> "Reject"
+  | Sequence_reset _ -> "SequenceReset"
+  | Logout _ -> "Logout"
   | New_order_single _ -> "NewOrderSingle"
   | Order_cancel_request _ -> "OrderCancelRequest"
+  | Order_cancel_replace_request _ -> "OrderCancelReplaceRequest"
+  | Order_cancel_reject _ -> "OrderCancelReject"
   | Execution_report _ -> "ExecutionReport"
   | Other _ -> "Other"
-
-let side_to_string = function Buy -> "Buy" | Sell -> "Sell"
-let order_type_to_string = function Market -> "Market" | Limit -> "Limit"
-
-let order_status_to_string = function
-  | New -> "New"
-  | Partially_filled -> "PartiallyFilled"
-  | Filled -> "Filled"
-  | Canceled -> "Canceled"
-  | Replaced -> "Replaced"
-  | Pending_cancel -> "PendingCancel"
-  | Rejected -> "Rejected"
-  | Pending_new -> "PendingNew"
-
-let exec_type_to_string = function
-  | Exec_new -> "New"
-  | Exec_partial_fill -> "PartialFill"
-  | Exec_fill -> "Fill"
-  | Exec_canceled -> "Canceled"
-  | Exec_replaced -> "Replaced"
-  | Exec_rejected -> "Rejected"
-  | Exec_trade -> "Trade"

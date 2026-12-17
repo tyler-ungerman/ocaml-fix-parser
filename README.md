@@ -10,23 +10,30 @@ includes a stream framer for TCP and a command-line tool, `fixparse`.
 ```
 $ fixparse examples/session.fix
 
-line 6  NewOrderSingle (35=D)  FIX.4.4  seq 2  CLIENT1 -> BROKER1
+line 7  NewOrderSingle (35=D)  FIX.4.4  seq 2  CLIENT1 -> BROKER1
     ClOrdID        ORD-0001
     Order          Buy 100 AAPL
     Type           Limit @ 187.25
-    Verified       body 129 bytes, checksum 174
+    Verified       body 104 bytes, checksum 229
 
-line 8  ExecutionReport (35=8)  FIX.4.4  seq 3  BROKER1 -> CLIENT1
-    OrderID        BRK-1
+line 9  ExecutionReport (35=8)  FIX.4.4  seq 3  BROKER1 -> CLIENT1
+    OrderID        BRK-AAPL
     ExecID         EXE-2
     Event          Trade -> PartiallyFilled
     Order          Buy AAPL
     Filled         60 @ avg 187.24, 40 left
-    Verified       body 121 bytes, checksum 046
+    Verified       body 152 bytes, checksum 108
 
-line 18  INVALID: CheckSum says 000 but the message sums to 184
-line 20  INVALID: BodyLength says 93 bytes but the body is 87 bytes
-line 22  INVALID: required tag 44 (Price) is missing
+line 21  OrderCancelReject (35=9)  FIX.4.4  seq 10  BROKER1 -> CLIENT1
+    OrderID        BRK-MSFT
+    Rejected       CancelRequest ORD-0005 (for ORD-0002)
+    Order is       Filled
+    Text           order already filled
+    ...
+
+line 28  INVALID: CheckSum says 000 but the message sums to 184
+line 30  INVALID: BodyLength says 93 bytes but the body is 87 bytes
+line 32  INVALID: required tag 44 (Price) is missing
 ```
 
 ## Quick start
@@ -102,9 +109,15 @@ Prices and quantities are `Decimal.t`, an exact fixed-point type: `187.25` stays
 `187.25`, `0.1 + 0.2` is exactly `0.3`, and arithmetic that would overflow raises
 instead of wrapping. Floats never touch money.
 
-Supported message types: Logon (`A`), Heartbeat (`0`), NewOrderSingle (`D`),
-OrderCancelRequest (`F`) and ExecutionReport (`8`). Anything else decodes to `Other` with
-its raw fields kept.
+Supported message types:
+
+| Session | Orders |
+|---|---|
+| Logon `A`, Heartbeat `0`, TestRequest `1`, ResendRequest `2`, Reject `3`, SequenceReset `4`, Logout `5` | NewOrderSingle `D`, OrderCancelRequest `F`, OrderCancelReplaceRequest `G`, OrderCancelReject `9`, ExecutionReport `8` |
+
+Anything else decodes to `Other` with its raw fields kept. Enumerated values (Side,
+OrdType, OrdStatus, ExecType…) live in one table each in `values.ml`, so parsing,
+encoding and printing can't drift apart.
 
 ## Project layout
 
@@ -115,14 +128,15 @@ lib/                  the library (Fix_parser)
   field.ml            tag=value splitting
   checksum.ml         FIX checksum
   message.ml(i)       structural validation, field lookup
+  values.ml           enumerated values (Side, OrdStatus...) as tables
   decode.ml           typed messages
   encode.ml           build valid messages
   framer.ml(i)        split a byte stream into messages
   readable.ml         '|' <-> SOH conversion
   errors.ml           every error, with readable messages
-bin/main.ml           the fixparse CLI
+bin/                  the fixparse CLI
 test/                 alcotest suites per module + QCheck property tests
-examples/             sample session + streaming example
+examples/             sample session (and its generator) + streaming example
 docs/SPEC.md          design spec and scope
 ```
 

@@ -11,9 +11,17 @@ let sending_time = 52
 let checksum = 10
 
 (* Session *)
+let begin_seq_no = 7
+let end_seq_no = 16
+let new_seq_no = 36
+let ref_seq_num = 45
 let encrypt_method = 98
 let heart_bt_int = 108
 let test_req_id = 112
+let gap_fill_flag = 123
+let ref_tag_id = 371
+let ref_msg_type = 372
+let session_reject_reason = 373
 
 (* Orders and executions *)
 let avg_px = 6
@@ -30,8 +38,10 @@ let side = 54
 let symbol = 55
 let text = 58
 let transact_time = 60
+let cxl_rej_reason = 102
 let exec_type = 150
 let leaves_qty = 151
+let cxl_rej_response_to = 434
 
 let names =
   [
@@ -43,9 +53,17 @@ let names =
     (msg_seq_num, "MsgSeqNum");
     (sending_time, "SendingTime");
     (checksum, "CheckSum");
+    (begin_seq_no, "BeginSeqNo");
+    (end_seq_no, "EndSeqNo");
+    (new_seq_no, "NewSeqNo");
+    (ref_seq_num, "RefSeqNum");
     (encrypt_method, "EncryptMethod");
     (heart_bt_int, "HeartBtInt");
     (test_req_id, "TestReqID");
+    (gap_fill_flag, "GapFillFlag");
+    (ref_tag_id, "RefTagID");
+    (ref_msg_type, "RefMsgType");
+    (session_reject_reason, "SessionRejectReason");
     (avg_px, "AvgPx");
     (cl_ord_id, "ClOrdID");
     (cum_qty, "CumQty");
@@ -60,8 +78,10 @@ let names =
     (symbol, "Symbol");
     (text, "Text");
     (transact_time, "TransactTime");
+    (cxl_rej_reason, "CxlRejReason");
     (exec_type, "ExecType");
     (leaves_qty, "LeavesQty");
+    (cxl_rej_response_to, "CxlRejResponseTo");
   ]
 
 let name tag = List.assoc_opt tag names

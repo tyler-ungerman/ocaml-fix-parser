@@ -22,15 +22,22 @@ OCaml should be able to follow the code.
   - BodyLength equals the byte count from just after the `9=…<SOH>` field up to and
     including the `<SOH>` before `10=`.
   - CheckSum equals the sum of every byte before `10=`, mod 256, written as three digits.
-- Typed decoding of five message types plus a standard header:
+- Typed decoding of twelve message types plus a standard header:
 
-  | MsgType | Name               | Fields decoded                                         |
-  |---------|--------------------|--------------------------------------------------------|
-  | `A`     | Logon              | EncryptMethod (98), HeartBtInt (108)                   |
-  | `0`     | Heartbeat          | TestReqID (112), optional                              |
-  | `D`     | NewOrderSingle     | ClOrdID, Symbol, Side, OrderQty, OrdType, Price*       |
-  | `F`     | OrderCancelRequest | ClOrdID, OrigClOrdID, Symbol, Side                     |
-  | `8`     | ExecutionReport    | OrderID, ExecID, ExecType, OrdStatus, Symbol, Side, LeavesQty, CumQty, AvgPx |
+  | MsgType | Name                      | Fields decoded                                      |
+  |---------|---------------------------|-----------------------------------------------------|
+  | `A`     | Logon                     | EncryptMethod (98), HeartBtInt (108)                |
+  | `0`     | Heartbeat                 | TestReqID (112), optional                           |
+  | `1`     | TestRequest               | TestReqID (112)                                     |
+  | `2`     | ResendRequest             | BeginSeqNo (7), EndSeqNo (16; 0 = no limit)         |
+  | `3`     | Reject                    | RefSeqNum (45); optional RefTagID, RefMsgType, SessionRejectReason, Text |
+  | `4`     | SequenceReset             | NewSeqNo (36), GapFillFlag (123, default N)         |
+  | `5`     | Logout                    | Text (58), optional                                 |
+  | `D`     | NewOrderSingle            | ClOrdID, Symbol, Side, OrderQty, OrdType, Price*    |
+  | `F`     | OrderCancelRequest        | ClOrdID, OrigClOrdID, Symbol, Side                  |
+  | `G`     | OrderCancelReplaceRequest | ClOrdID, OrigClOrdID, Symbol, Side, OrderQty, OrdType, Price* |
+  | `9`     | OrderCancelReject         | OrderID, ClOrdID, OrigClOrdID, OrdStatus, CxlRejResponseTo; optional CxlRejReason, Text |
+  | `8`     | ExecutionReport           | OrderID, ExecID, ExecType, OrdStatus, Symbol, Side, LeavesQty, CumQty, AvgPx |
 
   \* Price is required when OrdType is Limit and must be absent for Market.
   Header: SenderCompID (49), TargetCompID (56), MsgSeqNum (34), SendingTime (52).
@@ -66,6 +73,7 @@ error. Stages are separate modules so each can be used and tested alone.
 | `Field`    | Split a message into `{ tag; value }` pairs                  |
 | `Checksum` | Compute and format the FIX checksum                          |
 | `Message`  | Validate structure, BodyLength and CheckSum; field lookup    |
+| `Values`   | Enumerated field values, one table per enum                  |
 | `Decode`   | Typed header and message variants                            |
 | `Encode`   | Build a valid message from fields                            |
 | `Framer`   | Extract whole messages from a stream buffer                  |

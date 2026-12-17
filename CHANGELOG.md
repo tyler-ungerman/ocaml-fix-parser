@@ -2,6 +2,13 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.0.4: more message types
+- Decode TestRequest, ResendRequest, Reject, SequenceReset, Logout,
+  OrderCancelReplaceRequest and OrderCancelReject (twelve types in total).
+- Enumerated values moved to `Values`, one table per enum driving parsing and printing.
+- CLI formatting moved to `bin/describe.ml`.
+- `examples/generate_session.ml` regenerates a longer, more realistic `session.fix`.
+
 ## v0.0.3: property-based tests
 - QCheck properties: encode→parse round trips, every single-byte corruption is rejected,
   parsing/decoding/framing never raise on garbage, the framer recovers messages from any

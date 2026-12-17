@@ -1,0 +1,81 @@
+(* Human-readable descriptions of decoded messages for the CLI. *)
+
+open Fix_parser
+
+let decimal = Decimal.to_string
+let optional_text value = Option.value value ~default:"-"
+let optional_int value = Option.fold value ~none:"-" ~some:string_of_int
+
+let order_text side quantity symbol = Printf.sprintf "%s %s %s" (Decode.side_to_string side) (decimal quantity) symbol
+
+let order_type_text order_type price =
+  match price with
+  | Some limit_price -> Printf.sprintf "%s @ %s" (Decode.order_type_to_string order_type) (decimal limit_price)
+  | None -> Decode.order_type_to_string order_type
+
+(* The typed fields worth showing for each message, as (label, value) rows. *)
+let summary_rows (body : Decode.body) =
+  match body with
+  | Logon { encrypt_method; heart_bt_int } ->
+      [ ("EncryptMethod", string_of_int encrypt_method); ("HeartBtInt", string_of_int heart_bt_int ^ "s") ]
+  | Heartbeat { test_req_id } -> [ ("TestReqID", optional_text test_req_id) ]
+  | Test_request { test_req_id } -> [ ("TestReqID", test_req_id) ]
+  | Resend_request { begin_seq_no; end_seq_no } ->
+      let range_end = if end_seq_no = 0 then "latest" else string_of_int end_seq_no in
+      [ ("Resend", Printf.sprintf "seq %d to %s" begin_seq_no range_end) ]
+  | Reject { ref_seq_num; ref_tag_id; ref_msg_type; session_reject_reason; text } ->
+      [
+        ("Rejects", Printf.sprintf "seq %d (35=%s)" ref_seq_num (optional_text ref_msg_type));
+        ("RefTagID", optional_int ref_tag_id);
+        ("Reason", optional_int session_reject_reason);
+        ("Text", optional_text text);
+      ]
+  | Sequence_reset { new_seq_no; gap_fill } ->
+      [ ("NewSeqNo", string_of_int new_seq_no); ("Mode", if gap_fill then "GapFill" else "Reset") ]
+  | Logout { text } -> [ ("Text", optional_text text) ]
+  | New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price } ->
+      [
+        ("ClOrdID", cl_ord_id);
+        ("Order", order_text side order_qty symbol);
+        ("Type", order_type_text order_type price);
+      ]
+  | Order_cancel_request { cl_ord_id; orig_cl_ord_id; symbol; side } ->
+      [
+        ("ClOrdID", cl_ord_id);
+        ("Cancels", orig_cl_ord_id);
+        ("Order", Printf.sprintf "%s %s" (Decode.side_to_string side) symbol);
+      ]
+  | Order_cancel_replace_request { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price } ->
+      [
+        ("ClOrdID", cl_ord_id);
+        ("Replaces", orig_cl_ord_id);
+        ("New order", order_text side order_qty symbol);
+        ("Type", order_type_text order_type price);
+      ]
+  | Order_cancel_reject { order_id; cl_ord_id; orig_cl_ord_id; order_status; response_to; cancel_reject_reason; text } ->
+      [
+        ("OrderID", order_id);
+        ("Rejected", Printf.sprintf "%s %s (for %s)" (Decode.cancel_reject_response_to_string response_to) cl_ord_id orig_cl_ord_id);
+        ("Order is", Decode.order_status_to_string order_status);
+        ("Reason", optional_int cancel_reject_reason);
+        ("Text", optional_text text);
+      ]
+  | Execution_report { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px } ->
+      [
+        ("OrderID", order_id);
+        ("ExecID", exec_id);
+        ( "Event",
+          Printf.sprintf "%s -> %s" (Decode.exec_type_to_string exec_type) (Decode.order_status_to_string order_status) );
+        ("Order", Printf.sprintf "%s %s" (Decode.side_to_string side) symbol);
+        ("Filled", Printf.sprintf "%s @ avg %s, %s left" (decimal cum_qty) (decimal avg_px) (decimal leaves_qty));
+      ]
+  | Other { msg_type; fields } -> [ ("MsgType", msg_type); ("Fields", string_of_int (List.length fields)) ]
+
+let print_message ~line_number (message : Message.t) (decoded : Decode.t) =
+  let header = decoded.header in
+  Printf.printf "line %d  %s (35=%s)  %s  seq %d  %s -> %s\n" line_number
+    (Decode.message_name decoded.body)
+    message.msg_type message.begin_string header.msg_seq_num header.sender_comp_id header.target_comp_id;
+  List.iter (fun (label, value) -> Printf.printf "    %-14s %s\n" label value) (summary_rows decoded.body);
+  Printf.printf "    %-14s body %d bytes, checksum %s\n\n" "Verified" message.body_length
+    (Checksum.to_string message.checksum)
