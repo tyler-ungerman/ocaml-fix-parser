@@ -1,3 +1,6 @@
 (test
  (name test_main)
  (libraries fix_parser alcotest qcheck-core))
+
+(cram
+ (deps %{bin:fixparse}))

@@ -135,3 +135,67 @@ let print_order_report tracker =
         Printf.printf "  %-14s %-10s %s\n" message_label issue.cl_ord_id (Order_tracker.problem_to_string issue.problem))
       issues
   end
+
+(* ---------- JSON (--json) ---------- *)
+
+let message_json ~line_number (message : Message.t) (decoded : Decode.t) =
+  let field_json (field : Field.t) =
+    Json.Object
+      [
+        ("tag", Json.Int field.tag);
+        ("name", Json.optional (fun name -> Json.String name) (Tag.name field.tag));
+        ("value", Json.String field.value);
+      ]
+  in
+  let summary_json = List.map (fun (label, value) -> (label, Json.String value)) (summary_rows decoded.body) in
+  Json.Object
+    [
+      ("line", Json.Int line_number);
+      ("valid", Json.Bool true);
+      ("msg_type", Json.String message.msg_type);
+      ("name", Json.String (Decode.message_name decoded.body));
+      ("begin_string", Json.String message.begin_string);
+      ("sender", Json.String decoded.header.sender_comp_id);
+      ("target", Json.String decoded.header.target_comp_id);
+      ("seq", Json.Int decoded.header.msg_seq_num);
+      ("sending_time", Json.optional (fun time -> Json.String time) decoded.header.sending_time);
+      ("summary", Json.Object summary_json);
+      ("fields", Json.List (List.map field_json message.fields));
+    ]
+
+let invalid_json ~line_number error =
+  Json.Object
+    [ ("line", Json.Int line_number); ("valid", Json.Bool false); ("error", Json.String (Errors.to_string error)) ]
+
+let order_report_json tracker =
+  let decimal_json value = Json.String (Decimal.to_string value) in
+  let order_json (order : Order_tracker.order) =
+    Json.Object
+      [
+        ("cl_ord_id", Json.String order.original_cl_ord_id);
+        ("current_cl_ord_id", Json.String order.current_cl_ord_id);
+        ("symbol", Json.String order.symbol);
+        ("side", Json.String (Decode.side_to_string order.side));
+        ("order_qty", decimal_json order.order_qty);
+        ("price", Json.optional decimal_json order.price);
+        ("status", Json.String (Decode.order_status_to_string order.status));
+        ("cum_qty", decimal_json order.cum_qty);
+        ("leaves_qty", decimal_json order.leaves_qty);
+        ("avg_px", decimal_json order.avg_px);
+        ("fills", Json.Int order.fill_count);
+      ]
+  in
+  let issue_json (issue : Order_tracker.issue) =
+    Json.Object
+      [
+        ("sender", Json.String issue.sender_comp_id);
+        ("seq", Json.Int issue.msg_seq_num);
+        ("cl_ord_id", Json.String issue.cl_ord_id);
+        ("problem", Json.String (Order_tracker.problem_to_string issue.problem));
+      ]
+  in
+  Json.Object
+    [
+      ("orders", Json.List (List.map order_json (Order_tracker.orders tracker)));
+      ("problems", Json.List (List.map issue_json (Order_tracker.issues tracker)));
+    ]

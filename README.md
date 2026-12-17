@@ -48,10 +48,31 @@ make demo    # explain examples/session.fix and run the streaming example
 
 Or call dune directly: `dune build`, `dune test`, `dune exec fixparse -- examples/session.fix`.
 
-`fixparse` reads files, or stdin if you give it none. Add `--orders` to rebuild every
-order from the log instead (see [Order tracking](#order-tracking)). It expects one message per line, with
-`|` or the real SOH byte as the delimiter. Blank lines and `#` comments are skipped. It
-exits with 1 if any message is invalid.
+### The `fixparse` CLI
+
+`fixparse` reads one message per line from files, or stdin if you give it none, with
+`|` or the real SOH byte as the delimiter. Blank lines and `#` comments are skipped.
+
+| Option | What it does |
+|---|---|
+| *(none)* | Explain every message, or say exactly why it's invalid |
+| `--type D,8` | Only show these MsgTypes, by code or name (`--type NewOrderSingle,logon`) |
+| `--json` | One JSON object per line instead of text: header, typed summary and every field with its name |
+| `--stats` | Counts by message type, symbol, side and sender |
+| `--orders` | Rebuild each order and report anything inconsistent (see [Order tracking](#order-tracking)) |
+
+Invalid messages are always reported. The exit code is 1 if any message is invalid,
+or, with `--orders`, if any order problem was found, so `fixparse` can gate a script.
+
+```
+$ fixparse --stats examples/session.fix
+...
+Messages    19 valid, 4 invalid
+By type     ExecutionReport 7, Logon 2, Logout 2, NewOrderSingle 2, OrderCancelRequest 2, ...
+By symbol   AAPL 8, MSFT 4
+By side     Buy 8, Sell 4
+By sender   BROKER1 11, CLIENT1 8
+```
 
 ## A 30-second FIX primer
 
@@ -214,8 +235,8 @@ lib/                  the library (Fix_parser)
   order_tracker.ml(i) rebuild orders from messages, flag bad fills
   readable.ml         '|' <-> SOH conversion
   errors.ml           every error, with readable messages
-bin/                  the fixparse CLI
-test/                 alcotest suites per module + QCheck property tests
+bin/                  the fixparse CLI (options, text/JSON output, stats)
+test/                 alcotest suites per module, QCheck properties, CLI cram tests
 examples/             sample logs (and their generator) + streaming example
 bench/                throughput benchmark
 docs/SPEC.md          design spec and scope
@@ -231,6 +252,9 @@ thousands of random inputs per run and check that:
 - parsing, decoding and framing never raise, whatever bytes they're given,
 - the framer recovers every message however a stream is cut into reads,
 - `Decimal` arithmetic is exact (`(a × b) / b = a`, `(a + b) − b = a`).
+
+The CLI has end-to-end [cram tests](test/cli.t/run.t): real commands with their exact
+expected output, which double as usage examples.
 
 ## Scope and limitations
 

@@ -2,6 +2,14 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.0.9: CLI upgrades
+- `--json`: JSON Lines output (header, typed summary, every field with its name), also
+  for `--stats` and `--orders`.
+- `--type D,8`: filter by MsgType code or name.
+- `--stats`: counts by type, symbol, side and sender.
+- `--orders` now exits with 1 when it finds order problems.
+- CLI split into `describe.ml`, `stats.ml` and `json.ml`; end-to-end cram tests.
+
 ## v0.0.8: order lifecycle tracker
 - New `Order_tracker`: rebuilds every order from a log, following replaces and cancels,
   and flags overfills, fills after close, CumQty/AvgPx mismatches against the fills,

@@ -102,16 +102,21 @@ Every failure is a value of `Errors.t`, for example:
 ## CLI
 
 ```
-fixparse [--orders] [FILE...]   # reads stdin when no files are given
+fixparse [--json] [--type TYPES] [--stats] [--orders] [FILE...]   # stdin when no files
 ```
 
-- Blank lines and lines starting with `#` are skipped.
-- Exit code 0 if every message is valid, 1 if any are not.
+- Blank lines and lines starting with `#` are skipped; `|` or SOH delimiters.
+- `--type` filters by MsgType code or name; `--json` prints JSON Lines;
+  `--stats` and `--orders` print summaries instead of each message.
+- Invalid messages are always reported.
+- Exit code 0 if every message is valid (and, with `--orders`, no order problems),
+  1 otherwise.
 
 ## Testing
 
 Alcotest suites, one per module, covering valid messages, each error variant,
-encode→parse round trips, and framing of split and concatenated buffers.
+encode→parse round trips, and framing of split and concatenated buffers. QCheck
+property tests on random and corrupted input. Cram tests run the CLI end to end.
 
 ## Acceptance
 
