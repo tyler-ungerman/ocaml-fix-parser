@@ -1,0 +1,3 @@
+(executable
+ (name stream_example)
+ (libraries fix_parser))

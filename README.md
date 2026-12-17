@@ -1,1 +1,134 @@
 # ocaml-fix-parser
+
+A small, readable parser for [FIX](https://www.fixtrading.org/standards/) messages, the
+tag=value protocol that brokers and exchanges use to send orders and fills.
+
+It splits a raw message into fields, checks that it's well formed (field order,
+BodyLength, CheckSum), and turns common messages into typed OCaml values. It also
+includes a stream framer for TCP and a command-line tool, `fixparse`.
+
+```
+$ fixparse examples/session.fix
+
+line 6  NewOrderSingle (35=D)  FIX.4.4  seq 2  CLIENT1 -> BROKER1
+    ClOrdID        ORD-0001
+    Order          Buy 100 AAPL
+    Type           Limit @ 187.25
+    Verified       body 129 bytes, checksum 174
+
+line 8  ExecutionReport (35=8)  FIX.4.4  seq 3  BROKER1 -> CLIENT1
+    OrderID        BRK-1
+    ExecID         EXE-2
+    Event          Trade -> PartiallyFilled
+    Order          Buy AAPL
+    Filled         60 @ avg 187.24, 40 left
+    Verified       body 121 bytes, checksum 046
+
+line 18  INVALID: CheckSum says 000 but the message sums to 184
+line 20  INVALID: BodyLength says 93 bytes but the body is 87 bytes
+line 22  INVALID: required tag 44 (Price) is missing
+```
+
+## Quick start
+
+You need OCaml 4.14+ and dune. The tests also use alcotest.
+
+```sh
+opam install . --deps-only --with-test
+dune build
+dune test                                  # 30 tests
+dune exec fixparse -- examples/session.fix # explain a sample session
+dune exec examples/stream_example.exe      # frame messages from a fake TCP stream
+```
+
+`fixparse` reads files, or stdin if you give it none. It expects one message per line, with
+`|` or the real SOH byte as the delimiter. Blank lines and `#` comments are skipped. It
+exits with 1 if any message is invalid.
+
+## A 30-second FIX primer
+
+A FIX message is a list of `tag=value` fields separated by the invisible SOH byte
+(`\x01`, shown here as `|`):
+
+```
+8=FIX.4.4|9=5|35=0|10=163|
+│         │   │    └─ CheckSum: sum of all previous bytes mod 256
+│         │   └─ MsgType: 0 = Heartbeat, D = NewOrderSingle, 8 = ExecutionReport…
+│         └─ BodyLength: bytes between this field and CheckSum
+└─ BeginString: protocol version
+```
+
+## Using the library
+
+```ocaml
+open Fix_parser
+
+let describe wire_message =
+  let ( let* ) = Result.bind in
+  let* message = Message.parse wire_message in   (* structure, length, checksum *)
+  let* decoded = Decode.decode message in        (* typed fields *)
+  match decoded.body with
+  | New_order_single { cl_ord_id; side; order_qty; symbol; _ } ->
+      Ok (Printf.sprintf "%s: %s %g %s" cl_ord_id (Decode.side_to_string side) order_qty symbol)
+  | other -> Ok (Decode.message_name other)
+
+(* Errors are values, never exceptions: *)
+let () =
+  match describe some_bytes with
+  | Ok text -> print_endline text
+  | Error error -> prerr_endline (Errors.to_string error)
+```
+
+Building messages works too. BodyLength and CheckSum are filled in for you:
+
+```ocaml
+let heartbeat = Encode.encode ~msg_type:"0" [ (49, "CLIENT1"); (56, "BROKER1"); (34, "1") ]
+```
+
+On a socket, use `Framer.extract` to split incoming bytes into whole messages.
+[`examples/stream_example.ml`](examples/stream_example.ml) shows the full loop.
+
+## How it works
+
+Each stage is its own module, returns a `result`, and can be used on its own:
+
+```
+raw bytes ─► Framer ─► Field.split ─► Message.parse ─► Decode.decode
+ (stream)   one msg    tag=value      order, length,   typed record
+                       pairs          checksum
+```
+
+Supported message types: Logon (`A`), Heartbeat (`0`), NewOrderSingle (`D`),
+OrderCancelRequest (`F`) and ExecutionReport (`8`). Anything else decodes to `Other` with
+its raw fields kept.
+
+## Project layout
+
+```
+lib/                  the library (Fix_parser)
+  tag.ml              tag numbers and names
+  field.ml            tag=value splitting
+  checksum.ml         FIX checksum
+  message.ml(i)       structural validation, field lookup
+  decode.ml           typed messages
+  encode.ml           build valid messages
+  framer.ml(i)        split a byte stream into messages
+  readable.ml         '|' <-> SOH conversion
+  errors.ml           every error, with readable messages
+bin/main.ml           the fixparse CLI
+test/                 alcotest suites, one per module
+examples/             sample session + streaming example
+docs/SPEC.md          design spec and scope
+```
+
+## Scope and limitations
+
+This covers the parsing side of FIX, not a full engine. It does **not** handle the
+session layer (logon handshake, sequence gaps, resends), repeating groups (they parse as
+flat fields), FIX 5.0/FIXT transport, or binary encodings like SBE. Prices and quantities
+are parsed as `float`, which is fine for inspecting messages but not for accounting. See
+[`docs/SPEC.md`](docs/SPEC.md) for the full design.
+
+## License
+
+MIT
