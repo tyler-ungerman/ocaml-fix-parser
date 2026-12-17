@@ -44,8 +44,8 @@ OCaml should be able to follow the code.
   Any other MsgType decodes to `Other` with its raw fields kept.
 - Repeating groups described by data (count tag, first tag, member tags), with count
   and ordering checks. Parties (453) is decoded into typed records on D, G and 8.
-- An encoder that fills in BodyLength and CheckSum, so tests and tools can build
-  valid messages.
+- An encoder that fills in BodyLength and CheckSum, from raw fields or from typed
+  `Decode.t` values (decode ∘ encode = identity for every typed message).
 - A stream framer that pulls complete messages out of a byte buffer and returns the
   incomplete remainder, for use on a TCP stream.
 - A CLI, `fixparse`, that reads messages one per line from files or stdin and prints
@@ -78,7 +78,7 @@ error. Stages are separate modules so each can be used and tested alone.
 | `Values`   | Enumerated field values, one table per enum                  |
 | `Group`    | Repeating groups: definitions, extraction, validation        |
 | `Decode`   | Typed header and message variants                            |
-| `Encode`   | Build a valid message from fields                            |
+| `Encode`   | Build a valid message from raw fields or typed records       |
 | `Framer`   | Extract whole messages from a stream buffer                  |
 | `Errors`   | One error type for every stage, with readable messages       |
 

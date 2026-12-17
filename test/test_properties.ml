@@ -34,6 +34,106 @@ let decimal_text =
     Gen.(string_size ~gen:numeral (int_range 0 6))
 
 let decimal = Gen.map (fun text -> Option.get (Decimal.of_string text)) decimal_text
+
+(* ---------- Typed message generators ---------- *)
+
+let identifier = Gen.(string_size ~gen:(oneof [ char_range 'A' 'Z'; char_range '0' '9'; return '-' ]) (int_range 1 12))
+let free_text = Gen.(string_size ~gen:(char_range ' ' '~') (int_range 1 30))
+let small_int = Gen.int_range 0 100_000
+let from_table (table : 'value Values.table) = Gen.oneofl (List.map (fun (value, _, _) -> value) table)
+
+let header =
+  let open Gen in
+  let+ sender_comp_id = identifier
+  and+ target_comp_id = identifier
+  and+ msg_seq_num = int_range 1 1_000_000
+  and+ sending_time = opt identifier in
+  { Decode.sender_comp_id; target_comp_id; msg_seq_num; sending_time }
+
+let party =
+  let open Gen in
+  let+ party_id = identifier
+  and+ party_id_source = opt (oneofl [ "B"; "C"; "D" ])
+  and+ party_role = opt (int_range 1 99) in
+  { Decode.party_id; party_id_source; party_role }
+
+let parties = Gen.list_size (Gen.int_range 0 3) party
+
+(* Quantity, type and a price that obeys the limit/market rule. *)
+let order_terms =
+  let open Gen in
+  let+ order_qty = decimal
+  and+ order_type = from_table Values.order_types
+  and+ limit_price = decimal in
+  let price = match order_type with Decode.Limit -> Some limit_price | Decode.Market -> None in
+  (order_qty, order_type, price)
+
+let body : Decode.body Gen.t =
+  let open Gen in
+  let side = from_table Values.sides in
+  oneof
+    [
+      (let+ encrypt_method = small_int and+ heart_bt_int = small_int in
+       Decode.Logon { encrypt_method; heart_bt_int });
+      (let+ test_req_id = opt identifier in
+       Decode.Heartbeat { test_req_id });
+      (let+ test_req_id = identifier in
+       Decode.Test_request { test_req_id });
+      (let+ begin_seq_no = small_int and+ end_seq_no = small_int in
+       Decode.Resend_request { begin_seq_no; end_seq_no });
+      (let+ ref_seq_num = small_int
+       and+ ref_tag_id = opt small_int
+       and+ ref_msg_type = opt identifier
+       and+ session_reject_reason = opt small_int
+       and+ text = opt free_text in
+       Decode.Reject { ref_seq_num; ref_tag_id; ref_msg_type; session_reject_reason; text });
+      (let+ new_seq_no = small_int and+ gap_fill = bool in
+       Decode.Sequence_reset { new_seq_no; gap_fill });
+      (let+ text = opt free_text in
+       Decode.Logout { text });
+      (let+ cl_ord_id = identifier
+       and+ symbol = identifier
+       and+ side = side
+       and+ order_qty, order_type, price = order_terms
+       and+ parties = parties in
+       Decode.New_order_single { cl_ord_id; symbol; side; order_qty; order_type; price; parties });
+      (let+ cl_ord_id = identifier
+       and+ orig_cl_ord_id = identifier
+       and+ symbol = identifier
+       and+ side = side in
+       Decode.Order_cancel_request { cl_ord_id; orig_cl_ord_id; symbol; side });
+      (let+ cl_ord_id = identifier
+       and+ orig_cl_ord_id = identifier
+       and+ symbol = identifier
+       and+ side = side
+       and+ order_qty, order_type, price = order_terms
+       and+ parties = parties in
+       Decode.Order_cancel_replace_request
+         { cl_ord_id; orig_cl_ord_id; symbol; side; order_qty; order_type; price; parties });
+      (let+ order_id = identifier
+       and+ cl_ord_id = identifier
+       and+ orig_cl_ord_id = identifier
+       and+ order_status = from_table Values.order_statuses
+       and+ response_to = from_table Values.cancel_reject_responses
+       and+ cancel_reject_reason = opt small_int
+       and+ text = opt free_text in
+       Decode.Order_cancel_reject
+         { order_id; cl_ord_id; orig_cl_ord_id; order_status; response_to; cancel_reject_reason; text });
+      (let+ order_id = identifier
+       and+ exec_id = identifier
+       and+ exec_type = from_table Values.exec_types
+       and+ order_status = from_table Values.order_statuses
+       and+ symbol = identifier
+       and+ side = side
+       and+ leaves_qty = decimal
+       and+ cum_qty = decimal
+       and+ avg_px = decimal
+       and+ parties = parties in
+       Decode.Execution_report
+         { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px; parties });
+    ]
+
+let typed_message = Gen.map2 (fun header body -> { Decode.header; body }) header body
 let print_wire = Readable.of_wire
 let print_decimal = Decimal.to_string
 let print_decimal_pair (left, right) = Printf.sprintf "(%s, %s)" (Decimal.to_string left) (Decimal.to_string right)
@@ -118,6 +218,14 @@ let groups_round_trip =
       | Ok message -> Group.find Group.parties message.fields = Ok entries
       | Error _ -> false)
 
+let typed_messages_round_trip =
+  property ~count:1000 "typed encode then decode returns the same message" typed_message
+    ~print:(fun message -> print_wire (Encode.encode_message message))
+    (fun message ->
+      match Message.parse (Encode.encode_message message) with
+      | Ok parsed -> Decode.decode parsed = Ok message
+      | Error _ -> false)
+
 (* ---------- Decimals ---------- *)
 
 let decimal_prints_back_to_itself =
@@ -154,6 +262,7 @@ let tests =
     nothing_raises_on_garbage;
     framer_survives_any_chunking;
     groups_round_trip;
+    typed_messages_round_trip;
     decimal_prints_back_to_itself;
     decimal_addition_commutes;
     decimal_division_undoes_multiplication;

@@ -83,7 +83,7 @@ type body =
       parties : party list;
     }
   (* ----- Anything else, kept raw ----- *)
-  | Other of { msg_type : string; fields : Field.t list }
+  | Other of { msg_type : string; fields : Field.t list  (** body fields, header excluded *) }
 
 type t = { header : header; body : body }
 
@@ -276,7 +276,9 @@ let decode (message : Message.t) : (t, Errors.t) result =
     | "G" -> decode_order_cancel_replace_request message
     | "9" -> decode_order_cancel_reject message
     | "8" -> decode_execution_report message
-    | other_type -> Ok (Other { msg_type = other_type; fields = message.fields })
+    | other_type ->
+        let body_fields = List.filter (fun (field : Field.t) -> not (Tag.is_standard_header field.tag)) message.fields in
+        Ok (Other { msg_type = other_type; fields = body_fields })
   in
   Ok { header; body }
 

@@ -2,6 +2,13 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.0.6: typed encoding
+- `Encode.encode_message` turns a typed `Decode.t` back into a wire message.
+- Property test: random typed messages of every kind round-trip through
+  encode → parse → decode unchanged.
+- `Other` now holds only body fields (standard header fields are in `header`).
+- The streaming example builds its orders as typed records.
+
 ## v0.0.5: repeating groups
 - New `Group` module: groups are defined by count tag, first tag and member tags, with
   count and ordering validation.

@@ -7,14 +7,45 @@ open Fix_parser
 
 let ( let* ) = Result.bind
 
-let header sequence_number = [ (49, "CLIENT1"); (56, "BROKER1"); (34, string_of_int sequence_number) ]
+let header msg_seq_num =
+  { Decode.sender_comp_id = "CLIENT1"; target_comp_id = "BROKER1"; msg_seq_num; sending_time = None }
 
+let decimal text = Option.get (Decimal.of_string text)
+
+(* Orders are built as typed records; Encode works out every wire detail. *)
 let limit_buy =
-  Encode.encode ~msg_type:"D"
-    (header 1 @ [ (11, "ORD-1"); (55, "AAPL"); (54, "1"); (38, "100"); (40, "2"); (44, "187.25") ])
+  Encode.encode_message
+    {
+      header = header 1;
+      body =
+        New_order_single
+          {
+            cl_ord_id = "ORD-1";
+            symbol = "AAPL";
+            side = Buy;
+            order_qty = decimal "100";
+            order_type = Limit;
+            price = Some (decimal "187.25");
+            parties = [];
+          };
+    }
 
 let market_sell =
-  Encode.encode ~msg_type:"D" (header 2 @ [ (11, "ORD-2"); (55, "MSFT"); (54, "2"); (38, "50"); (40, "1") ])
+  Encode.encode_message
+    {
+      header = header 2;
+      body =
+        New_order_single
+          {
+            cl_ord_id = "ORD-2";
+            symbol = "MSFT";
+            side = Sell;
+            order_qty = decimal "50";
+            order_type = Market;
+            price = None;
+            parties = [];
+          };
+    }
 
 (* Cut the byte stream into three reads that don't line up with messages. *)
 let network_reads =

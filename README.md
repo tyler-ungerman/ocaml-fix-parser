@@ -86,11 +86,28 @@ let () =
   | Error error -> prerr_endline (Errors.to_string error)
 ```
 
-Building messages works too. BodyLength and CheckSum are filled in for you:
+Building messages works too, from typed records or from raw fields. BodyLength and
+CheckSum are always filled in for you:
 
 ```ocaml
-let heartbeat = Encode.encode ~msg_type:"0" [ (49, "CLIENT1"); (56, "BROKER1"); (34, "1") ]
+let order =
+  Encode.encode_message
+    {
+      header = { sender_comp_id = "CLIENT1"; target_comp_id = "BROKER1"; msg_seq_num = 1; sending_time = None };
+      body =
+        New_order_single
+          {
+            cl_ord_id = "ORD-1"; symbol = "AAPL"; side = Buy;
+            order_qty = Decimal.of_int 100; order_type = Limit;
+            price = Decimal.of_string "187.25"; parties = [];
+          };
+    }
+
+let heartbeat = Encode.encode ~msg_type:"0" [ (49, "CLIENT1"); (56, "BROKER1"); (34, "2") ]
 ```
+
+Every typed message survives `encode_message` → `parse` → `decode` unchanged; a property
+test checks this for thousands of random messages of every type.
 
 On a socket, use `Framer.extract` to split incoming bytes into whole messages.
 [`examples/stream_example.ml`](examples/stream_example.ml) shows the full loop.

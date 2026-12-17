@@ -95,3 +95,7 @@ let names =
   ]
 
 let name tag = List.assoc_opt tag names
+
+(* Header fields every typed message carries. *)
+let is_standard_header tag =
+  tag = sender_comp_id || tag = target_comp_id || tag = msg_seq_num || tag = sending_time
