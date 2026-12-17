@@ -27,6 +27,8 @@ let session_reject_reason = 373
 let avg_px = 6
 let cl_ord_id = 11
 let cum_qty = 14
+let last_px = 31
+let last_qty = 32
 let exec_id = 17
 let order_id = 37
 let order_qty = 38
@@ -73,6 +75,8 @@ let names =
     (avg_px, "AvgPx");
     (cl_ord_id, "ClOrdID");
     (cum_qty, "CumQty");
+    (last_px, "LastPx");
+    (last_qty, "LastQty");
     (exec_id, "ExecID");
     (order_id, "OrderID");
     (order_qty, "OrderQty");

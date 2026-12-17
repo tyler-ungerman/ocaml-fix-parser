@@ -34,11 +34,15 @@ let sample_messages =
     Decode.Execution_report
       {
         order_id = Printf.sprintf "BRK-%07d" msg_seq_num;
+        cl_ord_id = Some (Printf.sprintf "ORD-%07d" msg_seq_num);
+        orig_cl_ord_id = None;
         exec_id = Printf.sprintf "EXE-%07d" msg_seq_num;
         exec_type = Exec_trade;
         order_status = Partially_filled;
         symbol = "AAPL";
         side = Buy;
+        last_qty = Some (decimal "60");
+        last_px = Some (decimal "187.24");
         leaves_qty = decimal "40";
         cum_qty = decimal "60";
         avg_px = decimal "187.24";

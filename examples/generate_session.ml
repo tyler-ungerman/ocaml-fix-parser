@@ -1,6 +1,7 @@
-(* Regenerates examples/session.fix, a realistic session between CLIENT1 and BROKER1.
+(* Regenerates the sample logs in examples/.
 
-   Run: dune exec examples/generate_session.exe > examples/session.fix *)
+   dune exec examples/generate_session.exe > examples/session.fix
+   dune exec examples/generate_session.exe -- --bad-fills > examples/bad_fills.fix *)
 
 open Fix_parser
 
@@ -29,7 +30,7 @@ let execution_report ~cl_ord_id ?orig_cl_ord_id ~exec_id ~exec_type ~order_statu
     @ fill
     @ [ (151, leaves); (14, cum); (6, avg_px) ])
 
-let () =
+let write_session () =
   comment "A short trading session between CLIENT1 and BROKER1.";
   comment "Delimiters are shown as '|'; fixparse converts them to SOH before parsing.";
   comment "Regenerate with: dune exec examples/generate_session.exe > examples/session.fix";
@@ -88,3 +89,38 @@ let () =
     [ (49, "CLIENT1"); (56, "BROKER1"); (34, "9"); (11, "ORD-0006"); (55, "NVDA"); (54, "1"); (38, "25"); (40, "2") ]));
   comment "4. A chunk that is not tag=value";
   print_endline "8=FIX.4.4|9=12|35=0|oops|10=000|"
+
+(* Every message here is valid FIX; the broker's numbers are what's wrong.
+   Run `fixparse --orders examples/bad_fills.fix` to see each problem caught. *)
+let write_bad_fills () =
+  comment "Valid messages, inconsistent fills. Try: fixparse --orders examples/bad_fills.fix";
+  print_newline ();
+  client "A" [ (98, "0"); (108, "30") ];
+
+  comment "Overfill: two fills of 60 on an order for 100.";
+  client "D" [ (11, "BAD-1"); (55, "AAPL"); (54, "1"); (38, "100"); (40, "2"); (44, "187.25") ];
+  execution_report ~cl_ord_id:"BAD-1" ~exec_id:"X-1" ~exec_type:"F" ~order_status:"1" ~symbol:"AAPL" ~side:"1"
+    ~leaves:"40" ~cum:"60" ~avg_px:"187.25" ~last_fill:("60", "187.25") ();
+  execution_report ~cl_ord_id:"BAD-1" ~exec_id:"X-2" ~exec_type:"F" ~order_status:"2" ~symbol:"AAPL" ~side:"1"
+    ~leaves:"0" ~cum:"120" ~avg_px:"187.25" ~last_fill:("60", "187.25") ();
+
+  comment "A fill arrives after the order was cancelled.";
+  client "D" [ (11, "BAD-2"); (55, "MSFT"); (54, "2"); (38, "50"); (40, "1") ];
+  execution_report ~cl_ord_id:"BAD-2" ~exec_id:"X-3" ~exec_type:"4" ~order_status:"4" ~symbol:"MSFT" ~side:"2"
+    ~leaves:"0" ~cum:"0" ~avg_px:"0" ();
+  execution_report ~cl_ord_id:"BAD-2" ~exec_id:"X-4" ~exec_type:"F" ~order_status:"4" ~symbol:"MSFT" ~side:"2"
+    ~leaves:"0" ~cum:"10" ~avg_px:"411.10" ~last_fill:("10", "411.10") ();
+
+  comment "AvgPx is wrong: 50 @ 10.00 and 50 @ 11.00 average 10.50.";
+  client "D" [ (11, "BAD-3"); (55, "NVDA"); (54, "1"); (38, "100"); (40, "2"); (44, "11.00") ];
+  execution_report ~cl_ord_id:"BAD-3" ~exec_id:"X-5" ~exec_type:"F" ~order_status:"1" ~symbol:"NVDA" ~side:"1"
+    ~leaves:"50" ~cum:"50" ~avg_px:"10.00" ~last_fill:("50", "10.00") ();
+  execution_report ~cl_ord_id:"BAD-3" ~exec_id:"X-6" ~exec_type:"F" ~order_status:"2" ~symbol:"NVDA" ~side:"1"
+    ~leaves:"0" ~cum:"100" ~avg_px:"10.40" ~last_fill:("50", "11.00") ();
+
+  comment "A report for an order nobody sent, and a reused ClOrdID.";
+  execution_report ~cl_ord_id:"GHOST-1" ~exec_id:"X-7" ~exec_type:"0" ~order_status:"0" ~symbol:"TSLA" ~side:"1"
+    ~leaves:"10" ~cum:"0" ~avg_px:"0" ();
+  client "D" [ (11, "BAD-3"); (55, "NVDA"); (54, "1"); (38, "10"); (40, "1") ]
+
+let () = if Array.mem "--bad-fills" Sys.argv then write_bad_fills () else write_session ()

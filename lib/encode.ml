@@ -98,15 +98,34 @@ let body_fields (body : Decode.body) =
         @ optional int Tag.cxl_rej_reason cancel_reject_reason
         @ optional text Tag.text reject_text )
   | Execution_report
-      { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px; parties } ->
+      {
+        order_id;
+        cl_ord_id;
+        orig_cl_ord_id;
+        exec_id;
+        exec_type;
+        order_status;
+        symbol;
+        side;
+        last_qty;
+        last_px;
+        leaves_qty;
+        cum_qty;
+        avg_px;
+        parties;
+      } ->
       ( "8",
         text Tag.order_id order_id
+        @ optional text Tag.cl_ord_id cl_ord_id
+        @ optional text Tag.orig_cl_ord_id orig_cl_ord_id
         @ text Tag.exec_id exec_id
         @ code Values.exec_types Tag.exec_type exec_type
         @ code Values.order_statuses Tag.ord_status order_status
         @ party_fields parties
         @ text Tag.symbol symbol
         @ code Values.sides Tag.side side
+        @ optional decimal Tag.last_qty last_qty
+        @ optional decimal Tag.last_px last_px
         @ decimal Tag.leaves_qty leaves_qty
         @ decimal Tag.cum_qty cum_qty
         @ decimal Tag.avg_px avg_px )

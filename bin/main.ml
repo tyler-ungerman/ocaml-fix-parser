@@ -1,52 +1,64 @@
 (* fixparse: read FIX messages (one per line) and explain each one.
 
-   Usage: fixparse [FILE...]      reads stdin when no files are given *)
+   Usage: fixparse [--orders] [FILE...]      reads stdin when no files are given *)
 
 open Fix_parser
 
-let ( let* ) = Result.bind
+type options = { show_orders : bool; file_paths : string list }
 
-let process_line ~line_number line =
-  let* message = Message.parse (Readable.to_wire line) in
-  let* decoded = Decode.decode message in
-  Describe.print_message ~line_number message decoded;
-  Ok ()
+let parse_options () =
+  let show_orders = ref false and file_paths = ref [] in
+  let specification =
+    [ ("--orders", Arg.Set show_orders, " Rebuild each order from the messages and report any inconsistencies") ]
+  in
+  let usage = "Usage: fixparse [OPTIONS] [FILE...]\nReads stdin when no files are given.\n\nOptions:" in
+  Arg.parse (Arg.align specification) (fun path -> file_paths := path :: !file_paths) usage;
+  { show_orders = !show_orders; file_paths = List.rev !file_paths }
 
-let is_skippable line =
-  let trimmed = String.trim line in
-  trimmed = "" || trimmed.[0] = '#'
+(* What we've learned so far, across every file. *)
+type progress = { invalid_count : int; tracker : Order_tracker.t }
 
-(* Returns the number of invalid messages in the channel. *)
-let process_channel channel =
-  let rec loop line_number error_count =
+let is_skippable line = line = "" || line.[0] = '#'
+
+let handle_line options progress ~line_number line =
+  let decoded =
+    Result.bind (Message.parse (Readable.to_wire line)) (fun message ->
+        Result.map (fun decoded -> (message, decoded)) (Decode.decode message))
+  in
+  match decoded with
+  | Ok (message, decoded) ->
+      if not options.show_orders then Describe.print_message ~line_number message decoded;
+      { progress with tracker = Order_tracker.apply progress.tracker decoded }
+  | Error error ->
+      Printf.printf "line %d  INVALID: %s\n\n" line_number (Errors.to_string error);
+      { progress with invalid_count = progress.invalid_count + 1 }
+
+let process_channel options progress channel =
+  let rec loop line_number progress =
     match In_channel.input_line channel with
-    | None -> error_count
+    | None -> progress
     | Some raw_line ->
         let line = String.trim raw_line in
-        if is_skippable line then loop (line_number + 1) error_count
-        else begin
-          match process_line ~line_number line with
-          | Ok () -> loop (line_number + 1) error_count
-          | Error error ->
-              Printf.printf "line %d  INVALID: %s\n\n" line_number (Errors.to_string error);
-              loop (line_number + 1) (error_count + 1)
-        end
+        let progress = if is_skippable line then progress else handle_line options progress ~line_number line in
+        loop (line_number + 1) progress
   in
-  loop 1 0
+  loop 1 progress
 
 let () =
-  let file_paths = List.tl (Array.to_list Sys.argv) in
-  let error_count =
-    match file_paths with
-    | [] -> process_channel stdin
+  let options = parse_options () in
+  let start = { invalid_count = 0; tracker = Order_tracker.empty } in
+  let progress =
+    match options.file_paths with
+    | [] -> process_channel options start stdin
     | paths ->
         List.fold_left
-          (fun total path ->
-            match In_channel.with_open_text path process_channel with
-            | errors_in_file -> total + errors_in_file
+          (fun progress path ->
+            match In_channel.with_open_text path (process_channel options progress) with
+            | progress_after_file -> progress_after_file
             | exception Sys_error reason ->
                 Printf.eprintf "fixparse: %s\n" reason;
-                total + 1)
-          0 paths
+                { progress with invalid_count = progress.invalid_count + 1 })
+          start paths
   in
-  exit (if error_count = 0 then 0 else 1)
+  if options.show_orders then Describe.print_order_report progress.tracker;
+  exit (if progress.invalid_count = 0 then 0 else 1)

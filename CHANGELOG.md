@@ -2,6 +2,14 @@
 
 Versions follow the build phases in the project plan.
 
+## v0.0.8: order lifecycle tracker
+- New `Order_tracker`: rebuilds every order from a log, following replaces and cancels,
+  and flags overfills, fills after close, CumQty/AvgPx mismatches against the fills,
+  CumQty + LeavesQty ≠ OrderQty, unknown orders and reused ClOrdIDs.
+- ExecutionReport now decodes ClOrdID, OrigClOrdID, LastQty and LastPx.
+- `fixparse --orders` prints an order summary and every problem found.
+- `examples/bad_fills.fix` demonstrates each problem; `Decimal.scale` added.
+
 ## v0.0.7: performance
 - `bench/bench.ml`: throughput benchmark for parse, parse + decode and framing.
 - `Field.split` is now a single pass that reads tags in place: parsing ~2.3× faster,

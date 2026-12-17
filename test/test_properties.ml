@@ -120,17 +120,36 @@ let body : Decode.body Gen.t =
        Decode.Order_cancel_reject
          { order_id; cl_ord_id; orig_cl_ord_id; order_status; response_to; cancel_reject_reason; text });
       (let+ order_id = identifier
+       and+ cl_ord_id = opt identifier
+       and+ orig_cl_ord_id = opt identifier
        and+ exec_id = identifier
        and+ exec_type = from_table Values.exec_types
        and+ order_status = from_table Values.order_statuses
        and+ symbol = identifier
        and+ side = side
+       and+ last_qty = opt decimal
+       and+ last_px = opt decimal
        and+ leaves_qty = decimal
        and+ cum_qty = decimal
        and+ avg_px = decimal
        and+ parties = parties in
        Decode.Execution_report
-         { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px; parties });
+         {
+           order_id;
+           cl_ord_id;
+           orig_cl_ord_id;
+           exec_id;
+           exec_type;
+           order_status;
+           symbol;
+           side;
+           last_qty;
+           last_px;
+           leaves_qty;
+           cum_qty;
+           avg_px;
+           parties;
+         });
     ]
 
 let typed_message = Gen.map2 (fun header body -> { Decode.header; body }) header body

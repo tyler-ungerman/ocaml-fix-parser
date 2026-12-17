@@ -22,6 +22,9 @@ val to_string : t -> string
 val of_int : int -> t
 val zero : t
 
+val scale : t -> int
+(** Number of decimal places as written: 2 for ["187.25"]. *)
+
 val normalize : t -> t
 (** Drop trailing zeros after the point: [187.250] becomes [187.25]. *)
 

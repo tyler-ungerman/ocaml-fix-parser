@@ -73,15 +73,22 @@ let summary_rows (body : Decode.body) =
         ("Text", optional_text text);
       ]
   | Execution_report
-      { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px; parties } ->
+      { order_id; exec_id; exec_type; order_status; symbol; side; last_qty; last_px; leaves_qty; cum_qty; avg_px; parties; _ }
+    ->
+      let this_fill =
+        match (last_qty, last_px) with
+        | Some quantity, Some price -> [ ("This fill", Printf.sprintf "%s @ %s" (decimal quantity) (decimal price)) ]
+        | _ -> []
+      in
       [
         ("OrderID", order_id);
         ("ExecID", exec_id);
         ( "Event",
           Printf.sprintf "%s -> %s" (Decode.exec_type_to_string exec_type) (Decode.order_status_to_string order_status) );
         ("Order", Printf.sprintf "%s %s" (Decode.side_to_string side) symbol);
-        ("Filled", Printf.sprintf "%s @ avg %s, %s left" (decimal cum_qty) (decimal avg_px) (decimal leaves_qty));
       ]
+      @ this_fill
+      @ [ ("Filled", Printf.sprintf "%s @ avg %s, %s left" (decimal cum_qty) (decimal avg_px) (decimal leaves_qty)) ]
       @ party_rows parties
   | Other { msg_type; fields } -> [ ("MsgType", msg_type); ("Fields", string_of_int (List.length fields)) ]
 
@@ -93,3 +100,38 @@ let print_message ~line_number (message : Message.t) (decoded : Decode.t) =
   List.iter (fun (label, value) -> Printf.printf "    %-14s %s\n" label value) (summary_rows decoded.body);
   Printf.printf "    %-14s body %d bytes, checksum %s\n\n" "Verified" message.body_length
     (Checksum.to_string message.checksum)
+
+(* ---------- Order report (--orders) ---------- *)
+
+let order_line (order : Order_tracker.order) =
+  let ids =
+    if order.current_cl_ord_id = order.original_cl_ord_id then order.original_cl_ord_id
+    else Printf.sprintf "%s -> %s" order.original_cl_ord_id order.current_cl_ord_id
+  in
+  let terms =
+    match order.price with
+    | Some limit_price -> Printf.sprintf "%s @ %s" (order_text order.side order.order_qty order.symbol) (decimal limit_price)
+    | None -> order_text order.side order.order_qty order.symbol ^ " market"
+  in
+  let fills_text =
+    if order.fill_count = 0 then "no fills"
+    else
+      Printf.sprintf "%s filled @ avg %s in %d fill%s" (decimal order.cum_qty) (decimal order.avg_px) order.fill_count
+        (if order.fill_count = 1 then "" else "s")
+  in
+  Printf.sprintf "  %-22s %-26s %-16s %s" ids terms (Decode.order_status_to_string order.status) fills_text
+
+let print_order_report tracker =
+  let orders = Order_tracker.orders tracker and issues = Order_tracker.issues tracker in
+  Printf.printf "Orders (%d)\n" (List.length orders);
+  List.iter (fun order -> print_endline (order_line order)) orders;
+  print_newline ();
+  if issues = [] then print_endline "No problems found."
+  else begin
+    Printf.printf "Problems (%d)\n" (List.length issues);
+    List.iter
+      (fun (issue : Order_tracker.issue) ->
+        let message_label = Printf.sprintf "%s #%d" issue.sender_comp_id issue.msg_seq_num in
+        Printf.printf "  %-14s %-10s %s\n" message_label issue.cl_ord_id (Order_tracker.problem_to_string issue.problem))
+      issues
+  end

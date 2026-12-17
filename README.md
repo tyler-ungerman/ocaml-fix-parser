@@ -48,7 +48,8 @@ make demo    # explain examples/session.fix and run the streaming example
 
 Or call dune directly: `dune build`, `dune test`, `dune exec fixparse -- examples/session.fix`.
 
-`fixparse` reads files, or stdin if you give it none. It expects one message per line, with
+`fixparse` reads files, or stdin if you give it none. Add `--orders` to rebuild every
+order from the log instead (see [Order tracking](#order-tracking)). It expects one message per line, with
 `|` or the real SOH byte as the delimiter. Blank lines and `#` comments are skipped. It
 exits with 1 if any message is invalid.
 
@@ -150,6 +151,35 @@ count   └──────── entry 1 ───────┘   └──
 Any other group works the same way with your own `Group.definition`. Wrong counts and
 entries that don't start with the right tag are reported as errors.
 
+## Order tracking
+
+`Order_tracker` replays a log and rebuilds each order's life: new, fills, replaces (which
+change the ClOrdID), cancels. It keeps its own running total of every fill (LastQty ×
+LastPx) and checks the broker's numbers against it, flagging overfills, fills after an
+order closed, CumQty or AvgPx that don't match the fills, CumQty + LeavesQty ≠ OrderQty,
+unknown orders and reused ClOrdIDs.
+
+```
+$ fixparse --orders examples/session.fix
+Orders (2)
+  ORD-0001 -> ORD-0003   Buy 100 AAPL @ 187.10      Canceled         70 filled @ avg 187.22 in 2 fills
+  ORD-0002               Sell 50 MSFT market        Filled           50 filled @ avg 411.10 in 1 fill
+
+No problems found.
+
+$ fixparse --orders examples/bad_fills.fix
+...
+Problems (5)
+  BROKER1 #2     BAD-1      overfilled: 120 filled on an order for 100
+  BROKER1 #4     BAD-2      fill received after the order was Canceled
+  BROKER1 #6     BAD-3      AvgPx is 10.40 but the fills average 10.50
+  BROKER1 #7     GHOST-1    refers to unknown order GHOST-1
+  CLIENT1 #5     BAD-3      ClOrdID BAD-3 was already used
+```
+
+It's a pure fold over decoded messages (`Order_tracker.of_messages`), so it works the same
+on a live stream as on a log file.
+
 ## Performance
 
 `make bench` (or `dune exec --profile release bench/bench.exe`) times each stage over
@@ -181,11 +211,12 @@ lib/                  the library (Fix_parser)
   decode.ml           typed messages
   encode.ml           build valid messages
   framer.ml(i)        split a byte stream into messages
+  order_tracker.ml(i) rebuild orders from messages, flag bad fills
   readable.ml         '|' <-> SOH conversion
   errors.ml           every error, with readable messages
 bin/                  the fixparse CLI
 test/                 alcotest suites per module + QCheck property tests
-examples/             sample session (and its generator) + streaming example
+examples/             sample logs (and their generator) + streaming example
 bench/                throughput benchmark
 docs/SPEC.md          design spec and scope
 ```

@@ -72,11 +72,15 @@ type body =
     }
   | Execution_report of {
       order_id : string;
+      cl_ord_id : string option;  (** the client order this report is about *)
+      orig_cl_ord_id : string option;  (** set on replace and cancel reports *)
       exec_id : string;
       exec_type : exec_type;
       order_status : order_status;
       symbol : string;
       side : side;
+      last_qty : Decimal.t option;  (** size of this fill, if this report is a fill *)
+      last_px : Decimal.t option;  (** price of this fill *)
       leaves_qty : Decimal.t;
       cum_qty : Decimal.t;
       avg_px : Decimal.t;
@@ -245,18 +249,37 @@ let decode_order_cancel_reject message =
 
 let decode_execution_report message =
   let* order_id = required message Tag.order_id in
+  let cl_ord_id = optional message Tag.cl_ord_id in
+  let orig_cl_ord_id = optional message Tag.orig_cl_ord_id in
   let* exec_id = required message Tag.exec_id in
   let* exec_type = required_as (parse_code exec_types) message Tag.exec_type in
   let* order_status = required_as (parse_code order_statuses) message Tag.ord_status in
   let* symbol = required message Tag.symbol in
   let* side = required_as (parse_code sides) message Tag.side in
+  let* last_qty = optional_as parse_decimal message Tag.last_qty in
+  let* last_px = optional_as parse_decimal message Tag.last_px in
   let* leaves_qty = required_as parse_decimal message Tag.leaves_qty in
   let* cum_qty = required_as parse_decimal message Tag.cum_qty in
   let* avg_px = required_as parse_decimal message Tag.avg_px in
   let* parties = decode_parties message in
   Ok
     (Execution_report
-       { order_id; exec_id; exec_type; order_status; symbol; side; leaves_qty; cum_qty; avg_px; parties })
+       {
+         order_id;
+         cl_ord_id;
+         orig_cl_ord_id;
+         exec_id;
+         exec_type;
+         order_status;
+         symbol;
+         side;
+         last_qty;
+         last_px;
+         leaves_qty;
+         cum_qty;
+         avg_px;
+         parties;
+       })
 
 (* ---------- Entry point ---------- *)
 

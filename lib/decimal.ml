@@ -68,6 +68,8 @@ let to_string { units; scale } =
     let point_index = String.length padded - scale in
     Printf.sprintf "%s%s.%s" sign (String.sub padded 0 point_index) (String.sub padded point_index scale)
 
+let scale decimal = decimal.scale
+
 let normalize decimal =
   let rec strip units scale =
     if scale > 0 && units mod 10 = 0 then strip (units / 10) (scale - 1) else { units; scale }

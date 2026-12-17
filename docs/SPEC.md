@@ -48,6 +48,9 @@ OCaml should be able to follow the code.
   `Decode.t` values (decode ∘ encode = identity for every typed message).
 - A stream framer that pulls complete messages out of a byte buffer and returns the
   incomplete remainder, for use on a TCP stream.
+- An order tracker that rebuilds each order (through replaces and cancels) from a
+  message log and flags overfills, fills after close, CumQty/AvgPx that disagree with
+  the fills, CumQty + LeavesQty ≠ OrderQty, unknown orders and reused ClOrdIDs.
 - A CLI, `fixparse`, that reads messages one per line from files or stdin and prints
   a readable breakdown, or a clear error with its line number.
 
@@ -80,6 +83,7 @@ error. Stages are separate modules so each can be used and tested alone.
 | `Decode`   | Typed header and message variants                            |
 | `Encode`   | Build a valid message from raw fields or typed records       |
 | `Framer`   | Extract whole messages from a stream buffer                  |
+| `Order_tracker` | Rebuild order state from messages and check its numbers |
 | `Errors`   | One error type for every stage, with readable messages       |
 
 ## Errors
@@ -98,7 +102,7 @@ Every failure is a value of `Errors.t`, for example:
 ## CLI
 
 ```
-fixparse [FILE...]       # reads stdin when no files are given
+fixparse [--orders] [FILE...]   # reads stdin when no files are given
 ```
 
 - Blank lines and lines starting with `#` are skipped.

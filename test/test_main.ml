@@ -8,5 +8,6 @@ let () =
       ("Group", Test_group.tests);
       ("Encode", Test_encode.tests);
       ("Framer", Test_framer.tests);
+      ("Order_tracker", Test_order_tracker.tests);
       ("Properties", Test_properties.tests);
     ]
